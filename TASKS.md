@@ -1,0 +1,82 @@
+# NEXUS AI — Master Task Tracker
+
+## Phase 0 — Inspect & Plan
+- [x] Inspect development environment (Python 3.11.16 via `uv`, Node 24.11.1, npm 11.6.3, Git 2.51.1, RTX 4050 6GB; note Docker not installed locally)
+- [x] Create modular project directory structure
+- [x] Create `ARCHITECTURE.md`, `.env.example`, `.gitignore`
+- [x] Initialize Git repository
+- [x] Create `DEVELOPMENT_LOG.md` and `TASKS.md`
+
+## Phase 1 — Backend Foundation
+- [x] Set up Python 3.11 virtual environment & `backend/requirements.txt`
+- [x] Implement Pydantic Settings (`app/config.py`) & structured logging (`app/core/logging.py`)
+- [x] Implement Argon2 password hashing & JWT access/refresh tokens (`app/core/security.py`)
+- [x] Design SQLAlchemy 2.0 ORM models (`app/database/models.py`) for all 11 core entities
+- [x] Configure Alembic migrations (`backend/alembic/`) & generate initial migration
+- [x] Implement Auth routes (`/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me`)
+- [x] Implement Workspace routes (`/workspaces` CRUD with owner/member isolation)
+- [x] Implement Health check endpoints (`/health`, `/health/ready`)
+- [x] Write & pass Phase 1 pytest suite
+
+## Phase 2 — Document Ingestion Engine
+- [ ] Secure upload validation (extension, `%PDF-` signature, MIME, size limit, SHA-256 deduplication, UUID filename)
+- [ ] PyMuPDF extractor preserving page numbers and metadata (+ optional Tesseract OCR flag)
+- [ ] Structure-aware chunker preserving headings, paragraph boundaries, and page ranges
+- [ ] Optional contextual chunk enrichment (preserving original text separately)
+- [ ] Embedding pipeline (`BAAI/bge-small-en-v1.5`, CPU-compatible, batching, caching)
+- [ ] Qdrant collection initialization & idempotent indexing with workspace/document payloads
+- [ ] Document CRUD, status polling, reprocessing, and PDF file serving endpoints
+- [ ] Phase 2 tests
+
+## Phase 3 — Advanced Hybrid Retrieval
+- [ ] Dense retrieval via Qdrant with workspace/document filters
+- [ ] Sparse retrieval (BM25) scoped to authorized workspace/documents
+- [ ] Reciprocal Rank Fusion (RRF) with diagnostics
+- [ ] Cross-encoder reranker (`BAAI/bge-reranker-base` / configurable lightweight model)
+- [ ] Search & diagnostics API (`/search`, `/search/diagnostics/{request_id}`)
+- [ ] Retrieval logging to DB
+- [ ] Phase 3 tests
+
+## Phase 4 — LangGraph Agentic RAG Engine
+- [ ] Provider-independent LLM client (Groq, OpenAI-compatible, deterministic Mock for tests)
+- [ ] Typed LangGraph state (`AgentState`)
+- [ ] Query Analyzer & History-Aware Query Rewriter nodes
+- [ ] Hybrid Retrieval & Reranking nodes
+- [ ] Evidence Grader & Conditional Routing (retry / unsupported / generate)
+- [ ] Anti-hallucination Grounded Generator (prompt-injection hardened)
+- [ ] Post-generation Citation Verifier node
+- [ ] Phase 4 node & graph tests
+
+## Phase 5 — Chat, Streaming & Citations
+- [ ] Conversation & Message APIs
+- [ ] SSE streaming endpoint emitting tokens + final verified citation/metadata event
+- [ ] Citation storage & verification against source pages
+- [ ] Phase 5 integration tests
+
+## Phase 6 — Frontend (React + TypeScript + Vite)
+- [ ] Initialize Vite + React + TS + Tailwind + shadcn/ui components
+- [ ] Auth flow (Login / Register / Token refresh)
+- [ ] Dashboard (live backend stats)
+- [ ] Workspace Management & Document Library (drag-and-drop upload, real status polling)
+- [ ] Research Chat UI (SSE streaming, markdown, tables, inline clickable citations, controls)
+- [ ] PDF.js Citation Viewer (page navigation + passage highlight)
+- [ ] Analytics Dashboard (real DB metrics)
+- [ ] Frontend tests
+
+## Phase 7 — Evaluation & Benchmarking
+- [ ] Curated sample documents & evaluation question dataset
+- [ ] Retrieval metrics (Recall@K, Precision@K, MRR, NDCG@K)
+- [ ] Generation & citation metrics (Faithfulness, Citation Correctness/Coverage, Unsupported Accuracy)
+- [ ] 4-way benchmark (Dense vs Sparse vs Hybrid vs Hybrid+Rerank)
+- [ ] `EVALUATION.md` with actual measured results
+
+## Phase 8 — Security & Reliability Hardening
+- [ ] Cross-tenant / workspace isolation tests
+- [ ] Prompt injection resistance tests
+- [ ] Malformed upload, missing API key, and failure/retry tests
+- [ ] Rate limiting verification
+
+## Phase 9 — Deployment & Final Documentation
+- [ ] Backend & Frontend `Dockerfile`s and `docker-compose.yml` (Postgres, Qdrant, Redis, Backend, Frontend)
+- [ ] Complete `README.md`, `RAG_PIPELINE.md`, `ENGINEERING_DECISIONS.md`
+- [ ] Full end-to-end verification & Definition of Done audit
