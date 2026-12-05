@@ -96,3 +96,18 @@
 
 ### Next Task
 - **Phase 5**: Build Conversations, Messages, Citation persistence, SSE streaming chat endpoint (`POST /api/v1/chat`), user feedback endpoint, and Phase 5 tests.
+
+---
+
+## Phase 5 — Chat, Streaming, Citations & Analytics (2026-12-06)
+
+### Implemented
+- **Repositories**: `app/database/repositories/chat_repo.py` (conversations, messages, verified `MessageCitation` records, feedback upsert) and `app/database/repositories/analytics_repo.py` (workspace-scoped real metrics for overview, retrieval, and evaluation runs).
+- **Schemas & Services**: `app/api/schemas/chat.py`, `app/api/schemas/analytics.py`, and `app/services/chat_service.py` supporting both synchronous LangGraph execution and SSE streaming (`event: status`, `event: token`, `event: done` with post-stream citation verification).
+- **API Routes**: `app/api/routes/chat.py` (`POST /api/v1/chat`, `GET/DELETE /api/v1/conversations/*`, `POST /api/v1/messages/{id}/feedback`, `GET /api/v1/workspaces/{id}/suggestions`) and `app/api/routes/analytics.py` (`GET /api/v1/analytics/overview`, `/retrieval`, `/evaluation`).
+
+### Commands Executed & Verified
+- `pytest -v` (18/18 tests passing across Phases 1–5)
+
+### Next Task
+- **Phase 6**: Build the React + TypeScript + Vite + Tailwind + PDF.js frontend and connect every screen (Login/Register, Dashboard, Workspaces, Document Library, Research Chat with SSE & clickable citations, PDF Citation Viewer, Analytics) to live backend APIs.

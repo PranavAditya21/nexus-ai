@@ -43,6 +43,46 @@ def final_response_node(state: AgentState) -> Dict[str, Any]:
     return {"execution_metadata": meta}
 
 
+def build_evidence_gathering_graph(
+    db: Session,
+    llm: Optional[LLMProvider] = None,
+    embedder: Optional[EmbeddingProvider] = None,
+    vector_store: Optional[QdrantVectorStore] = None,
+    reranker: Optional[RerankerProvider] = None,
+):
+    """Compile the pre-generation evidence gathering & grading subgraph (for SSE streaming)."""
+    settings = get_settings()
+    llm_client = llm or get_llm_provider()
+    reranker_client = reranker or get_reranker_provider()
+    retriever = HybridRetriever(db=db, vector_store=vector_store, embedder=embedder)
+
+    builder = StateGraph(AgentState)
+    builder.add_node("query_analyzer", make_query_analyzer_node(llm_client))
+    builder.add_node("query_rewriter", make_query_rewriter_node(llm_client))
+    builder.add_node("hybrid_retrieval", make_retrieval_node(retriever, rrf_k=settings.rrf_k))
+    builder.add_node("reranker", make_reranking_node(reranker_client))
+    builder.add_node(
+        "relevance_grader",
+        make_relevance_grader_node(llm_client, min_evidence_score=settings.min_evidence_score),
+    )
+
+    builder.add_edge(START, "query_analyzer")
+    builder.add_edge("query_analyzer", "query_rewriter")
+    builder.add_edge("query_rewriter", "hybrid_retrieval")
+    builder.add_edge("hybrid_retrieval", "reranker")
+    builder.add_edge("reranker", "relevance_grader")
+    builder.add_conditional_edges(
+        "relevance_grader",
+        route_after_grading,
+        {
+            "retry": "query_rewriter",
+            "unsupported": END,
+            "generate": END,
+        },
+    )
+    return builder.compile()
+
+
 def build_research_graph(
     db: Session,
     llm: Optional[LLMProvider] = None,

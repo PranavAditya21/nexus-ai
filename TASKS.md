@@ -48,10 +48,11 @@
 - [x] Phase 4 node & graph tests
 
 ## Phase 5 — Chat, Streaming & Citations
-- [ ] Conversation & Message APIs
-- [ ] SSE streaming endpoint emitting tokens + final verified citation/metadata event
-- [ ] Citation storage & verification against source pages
-- [ ] Phase 5 integration tests
+- [x] Conversation & Message APIs
+- [x] SSE streaming endpoint emitting tokens + final verified citation/metadata event
+- [x] Citation storage & verification against source pages
+- [x] Analytics APIs (`/analytics/overview`, `/analytics/retrieval`, `/analytics/evaluation`) & feedback
+- [x] Phase 5 integration tests
 
 ## Phase 6 — Frontend (React + TypeScript + Vite)
 - [ ] Initialize Vite + React + TS + Tailwind + shadcn/ui components
