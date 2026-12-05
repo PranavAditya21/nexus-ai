@@ -122,6 +122,7 @@ class Document(Base):
     title: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
     author: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     subject: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    doc_metadata: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     processed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -129,9 +130,62 @@ class Document(Base):
     jobs: Mapped[List["DocumentProcessingJob"]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
     )
+    pages: Mapped[List["DocumentPage"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan", order_by="DocumentPage.page_number"
+    )
+    chunks: Mapped[List["DocumentChunk"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan", order_by="DocumentChunk.chunk_index"
+    )
     citations: Mapped[List["MessageCitation"]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
     )
+
+
+class DocumentPage(Base):
+    __tablename__ = "document_pages"
+    __table_args__ = (
+        UniqueConstraint("document_id", "page_number", name="uq_document_page_number"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    document_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    page_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    is_ocr: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    char_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    document: Mapped["Document"] = relationship(back_populates="pages")
+
+
+class DocumentChunk(Base):
+    __tablename__ = "document_chunks"
+    __table_args__ = (
+        UniqueConstraint("document_id", "chunk_index", name="uq_document_chunk_index"),
+        Index("ix_document_chunks_workspace_doc", "workspace_id", "document_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    document_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    workspace_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    page_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    page_end: Mapped[int] = mapped_column(Integer, nullable=False)
+    section_title: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    enriched_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    is_ocr: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    char_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    page_segments: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    document: Mapped["Document"] = relationship(back_populates="chunks")
 
 
 class DocumentProcessingJob(Base):

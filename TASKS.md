@@ -19,14 +19,14 @@
 - [x] Write & pass Phase 1 pytest suite
 
 ## Phase 2 — Document Ingestion Engine
-- [ ] Secure upload validation (extension, `%PDF-` signature, MIME, size limit, SHA-256 deduplication, UUID filename)
-- [ ] PyMuPDF extractor preserving page numbers and metadata (+ optional Tesseract OCR flag)
-- [ ] Structure-aware chunker preserving headings, paragraph boundaries, and page ranges
-- [ ] Optional contextual chunk enrichment (preserving original text separately)
-- [ ] Embedding pipeline (`BAAI/bge-small-en-v1.5`, CPU-compatible, batching, caching)
-- [ ] Qdrant collection initialization & idempotent indexing with workspace/document payloads
-- [ ] Document CRUD, status polling, reprocessing, and PDF file serving endpoints
-- [ ] Phase 2 tests
+- [x] Secure upload validation (extension, `%PDF-` signature, MIME, size limit, SHA-256 deduplication, UUID filename)
+- [x] PyMuPDF extractor preserving page numbers and metadata (+ optional Tesseract OCR flag)
+- [x] Structure-aware chunker preserving headings, paragraph boundaries, and page ranges
+- [x] Optional contextual chunk enrichment (preserving original text separately)
+- [x] Embedding pipeline (`BAAI/bge-small-en-v1.5`, CPU-compatible, batching, caching)
+- [x] Qdrant collection initialization & idempotent indexing with workspace/document payloads
+- [x] Document CRUD, status polling, reprocessing, and PDF file serving endpoints
+- [x] Phase 2 tests
 
 ## Phase 3 — Advanced Hybrid Retrieval
 - [ ] Dense retrieval via Qdrant with workspace/document filters

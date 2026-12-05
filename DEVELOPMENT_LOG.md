@@ -33,3 +33,23 @@
 ### Known Notes / Pending Work
 - Live local DB uses SQLite (`./data/nexus_ai.db`) while PostgreSQL is configured via `DATABASE_URL` in `.env.example` / Docker.
 - **Next Task (Phase 2)**: Implement the Document Ingestion Engine (secure PDF upload & validation, PyMuPDF page-preserving extraction, structure-aware chunking, `BAAI/bge-small-en-v1.5` embedding pipeline, Qdrant collection indexing, document processing jobs & routes).
+
+---
+
+## Phase 2 — Document Ingestion Engine (2026-12-06)
+
+### Implemented
+- **Schema & Migration**: Added `document_pages`, `document_chunks`, and `documents.doc_metadata` via Alembic migration `f25cdeca99a9_add_document_pages_and_chunks.py`.
+- **Upload Validation & Safe Storage**: `app/ingestion/pdf_loader.py` validates `.pdf` extension, MIME type, non-empty size, `%PDF-` signature, PyMuPDF structure, SHA-256 deduplication per workspace, and stores UUID-named files inside a traversal-guarded workspace path.
+- **Extraction & Optional OCR**: `app/ingestion/text_extractor.py`, `app/ingestion/metadata_extractor.py`, `app/ingestion/ocr.py` preserve 1-based page numbers, PDF metadata, and fail explicitly when a PDF has no extractable text while OCR is disabled.
+- **Structure-Aware Chunking & Enrichment**: `app/ingestion/chunker.py` splits along section headings, paragraph boundaries, and sentence boundaries while preserving `page_number`, `page_end`, `page_segments`, `section_title`, and `content_hash`. `app/ingestion/contextual_enrichment.py` keeps original text separate from optional enrichment.
+- **Embeddings & Qdrant**: `app/ingestion/embeddings.py` (`SentenceTransformerEmbedder` with `BAAI/bge-small-en-v1.5` on CPU, LRU cache, retries) and `app/ingestion/vector_store.py` (idempotent deterministic UUIDv5 upserts, named `"dense"` vector, workspace/document deletion).
+- **Pipeline, Service & Routes**: `app/ingestion/pipeline.py`, `app/services/document_service.py`, `app/api/routes/documents.py` (`/workspaces/{id}/documents`, `/documents/{id}`, `/documents/{id}/status`, `/documents/{id}/file`, `/documents/{id}/reprocess`, `DELETE /documents/{id}`).
+
+### Commands Executed & Verified
+- `alembic revision --autogenerate -m "add_document_pages_and_chunks"` & `alembic upgrade head`
+- Verified `SentenceTransformerEmbedder('BAAI/bge-small-en-v1.5', device='cpu')` (384-dim output)
+- `pytest -v` (8/8 tests passing across Phase 1 and Phase 2)
+
+### Next Task
+- **Phase 3**: Implement Advanced Hybrid Retrieval (Qdrant dense search, BM25 sparse retrieval, Reciprocal Rank Fusion, cross-encoder reranking with `BAAI/bge-reranker-base`, retrieval diagnostics, and `retrieval_logs` persistence).
