@@ -72,3 +72,27 @@
 
 ### Next Task
 - **Phase 4**: Implement the LangGraph Agentic RAG Engine (provider-independent Groq/OpenAI-compatible/Mock LLM client, typed graph state, Query Analyzer, Query Rewriter, Retrieval & Reranking nodes, Evidence Grader, Conditional Retry/Unsupported routing, Grounded Generator, and Citation Verifier).
+
+---
+
+## Phase 4 — LangGraph Agentic RAG Engine (2026-12-06)
+
+### Implemented
+- **Provider-Independent LLM Interface**: `app/agents/llm.py` (`GroqLLMProvider`, `OpenAICompatibleLLMProvider`, `MockLLMProvider`, JSON extraction, streaming support).
+- **Hardened Prompts & State**: `app/agents/prompts/templates.py` (anti-hallucination system prompt, `<evidence_passage>` untrusted-data isolation, comparison/conflict formatting) and `app/agents/state.py` (`AgentState`, `VerifiedCitation`).
+- **LangGraph Nodes**:
+  - `app/agents/nodes/query_analyzer.py`: classifies query intent, multi-doc requirement, entities, and history dependency.
+  - `app/agents/nodes/query_rewriter.py`: resolves history coreferences conservatively, preserves technical terms, generates subqueries, and widens on retries.
+  - `app/agents/nodes/retrieval_node.py`: runs workspace-isolated hybrid search across subqueries and fuses via RRF.
+  - `app/agents/nodes/reranking_node.py`: runs cross-encoder reranking and evidence filtering.
+  - `app/agents/nodes/relevance_grader.py`: combines reranker score threshold with LLM sufficiency & contradiction grading.
+  - `app/agents/nodes/generation_node.py`: detects prompt-injection patterns in retrieved chunks, builds grounded answers or safe unsupported refusal.
+  - `app/agents/nodes/citation_verifier.py`: strips out-of-range/invalid citations, verifies document ownership, page existence, and normalized quote match against `DocumentPage` text.
+- **Compiled Workflow**: `app/agents/graph.py` (`StateGraph` with conditional retry/unsupported/generate edges).
+
+### Commands Executed & Verified
+- Installed `langgraph==1.2.25`, `langchain-core==1.9.1`, `groq==1.7.0`, `openai==3.65.0`
+- `pytest -v` (17/17 tests passing across Phases 1–4)
+
+### Next Task
+- **Phase 5**: Build Conversations, Messages, Citation persistence, SSE streaming chat endpoint (`POST /api/v1/chat`), user feedback endpoint, and Phase 5 tests.

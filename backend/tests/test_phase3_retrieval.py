@@ -30,7 +30,7 @@ def _make_pdf(pages: list[str], title: str) -> bytes:
     doc.set_metadata({"title": title, "author": "NEXUS Lab"})
     for p in pages:
         page = doc.new_page()
-        page.insert_text((72, 72), p, fontsize=11)
+        page.insert_textbox(pymupdf.Rect(72, 72, 520, 750), p, fontsize=11)
     raw = doc.tobytes()
     doc.close()
     return raw

@@ -1,0 +1,404 @@
+"""Provider-independent LLM interface supporting Groq, OpenAI-compatible APIs, and deterministic Mock."""
+
+import json
+import re
+from typing import Any, Dict, Iterator, List, Optional, Protocol
+
+from app.config import get_settings
+from app.core.exceptions import ValidationError
+
+
+class LLMProvider(Protocol):
+    """Protocol for chat completion and streaming LLM providers."""
+
+    provider_name: str
+    model_name: str
+
+    def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> str:
+        """Generate a complete response string."""
+        ...
+
+    def generate_json(self, system_prompt: str, user_prompt: str) -> Dict[str, Any]:
+        """Generate and parse a JSON object response."""
+        ...
+
+    def stream(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> Iterator[str]:
+        """Yield incremental text chunks."""
+        ...
+
+
+def extract_json_object(raw_text: str) -> Dict[str, Any]:
+    """Parse JSON object from raw LLM output, tolerating markdown code fences."""
+    cleaned = raw_text.strip()
+    fence_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, re.DOTALL)
+    if fence_match:
+        cleaned = fence_match.group(1)
+    else:
+        brace_match = re.search(r"\{.*\}", cleaned, re.DOTALL)
+        if brace_match:
+            cleaned = brace_match.group(0)
+    data = json.loads(cleaned)
+    if not isinstance(data, dict):
+        raise ValueError("Expected JSON object")
+    return data
+
+
+class GroqLLMProvider:
+    """Groq Cloud LLM provider."""
+
+    def __init__(
+        self,
+        api_key: str,
+        model_name: str,
+        temperature: float = 0.1,
+        max_tokens: int = 1500,
+        timeout_seconds: int = 45,
+    ) -> None:
+        if not api_key:
+            raise ValidationError(
+                "GROQ_API_KEY is not configured. Set GROQ_API_KEY in .env or switch LLM_PROVIDER."
+            )
+        from groq import Groq
+
+        self.provider_name = "groq"
+        self.model_name = model_name
+        self.default_temperature = temperature
+        self.default_max_tokens = max_tokens
+        self.client = Groq(api_key=api_key, timeout=timeout_seconds)
+
+    def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> str:
+        resp = self.client.chat.completions.create(
+            model=self.model_name,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=self.default_temperature if temperature is None else temperature,
+            max_tokens=self.default_max_tokens if max_tokens is None else max_tokens,
+        )
+        return (resp.choices[0].message.content or "").strip()
+
+    def generate_json(self, system_prompt: str, user_prompt: str) -> Dict[str, Any]:
+        raw = self.generate(system_prompt=system_prompt, user_prompt=user_prompt, temperature=0.0, max_tokens=700)
+        return extract_json_object(raw)
+
+    def stream(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> Iterator[str]:
+        stream = self.client.chat.completions.create(
+            model=self.model_name,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=self.default_temperature if temperature is None else temperature,
+            max_tokens=self.default_max_tokens if max_tokens is None else max_tokens,
+            stream=True,
+        )
+        for chunk in stream:
+            delta = chunk.choices[0].delta.content if chunk.choices else None
+            if delta:
+                yield delta
+
+
+class OpenAICompatibleLLMProvider:
+    """OpenAI-compatible provider (OpenAI, Together, vLLM, Ollama, Azure-compatible, etc.)."""
+
+    def __init__(
+        self,
+        api_key: str,
+        base_url: str,
+        model_name: str,
+        temperature: float = 0.1,
+        max_tokens: int = 1500,
+        timeout_seconds: int = 45,
+    ) -> None:
+        if not api_key:
+            raise ValidationError(
+                "OPENAI_API_KEY is not configured. Set OPENAI_API_KEY in .env or switch LLM_PROVIDER."
+            )
+        from openai import OpenAI
+
+        self.provider_name = "openai_compatible"
+        self.model_name = model_name
+        self.default_temperature = temperature
+        self.default_max_tokens = max_tokens
+        self.client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout_seconds)
+
+    def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> str:
+        resp = self.client.chat.completions.create(
+            model=self.model_name,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=self.default_temperature if temperature is None else temperature,
+            max_tokens=self.default_max_tokens if max_tokens is None else max_tokens,
+        )
+        return (resp.choices[0].message.content or "").strip()
+
+    def generate_json(self, system_prompt: str, user_prompt: str) -> Dict[str, Any]:
+        raw = self.generate(system_prompt=system_prompt, user_prompt=user_prompt, temperature=0.0, max_tokens=700)
+        return extract_json_object(raw)
+
+    def stream(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> Iterator[str]:
+        stream = self.client.chat.completions.create(
+            model=self.model_name,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=self.default_temperature if temperature is None else temperature,
+            max_tokens=self.default_max_tokens if max_tokens is None else max_tokens,
+            stream=True,
+        )
+        for chunk in stream:
+            delta = chunk.choices[0].delta.content if chunk.choices else None
+            if delta:
+                yield delta
+
+
+class MockLLMProvider:
+    """Deterministic evidence-grounded mock LLM provider for offline automated tests."""
+
+    def __init__(self, model_name: str = "deterministic-mock-llm") -> None:
+        self.provider_name = "mock"
+        self.model_name = model_name
+
+    @staticmethod
+    def _extract_passages(user_prompt: str) -> List[Dict[str, str]]:
+        pattern = re.compile(
+            r'<evidence_passage\s+index="(\d+)"\s+document="([^"]*)"[^>]*?\bpage="([^"]*)"[^>]*>\s*(.*?)\s*</evidence_passage>',
+            re.DOTALL,
+        )
+        passages = []
+        for idx, doc, page, text in pattern.findall(user_prompt):
+            passages.append({"index": idx, "document": doc, "page": page, "text": text.strip()})
+        return passages
+
+    def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> str:
+        if "TASK: QUERY_ANALYZER" in system_prompt:
+            return json.dumps(self._mock_analyze(user_prompt))
+        if "TASK: QUERY_REWRITER" in system_prompt:
+            return json.dumps(self._mock_rewrite(user_prompt))
+        if "TASK: EVIDENCE_GRADER" in system_prompt:
+            return json.dumps(self._mock_grade(user_prompt))
+        return self._mock_answer(user_prompt)
+
+    def generate_json(self, system_prompt: str, user_prompt: str) -> Dict[str, Any]:
+        return extract_json_object(self.generate(system_prompt, user_prompt))
+
+    def stream(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> Iterator[str]:
+        full = self.generate(system_prompt, user_prompt, temperature, max_tokens)
+        words = full.split(" ")
+        for i, word in enumerate(words):
+            yield word + (" " if i < len(words) - 1 else "")
+
+    @staticmethod
+    def _mock_analyze(user_prompt: str) -> Dict[str, Any]:
+        q_match = re.search(r"Question:\s*(.+)", user_prompt)
+        q = q_match.group(1).strip() if q_match else user_prompt
+        ql = q.lower()
+
+        intent = "factual"
+        if any(k in ql for k in ("compare", "difference", "versus", "vs", "contrast")):
+            intent = "comparison"
+        elif any(k in ql for k in ("methodology", "method", "architecture", "approach")):
+            intent = "methodology"
+        elif any(k in ql for k in ("limitation", "weakness", "drawback")):
+            intent = "limitations"
+        elif any(k in ql for k in ("summarize", "summary", "overview")):
+            intent = "summarization"
+
+        requires_multi = intent == "comparison" or any(
+            k in ql for k in ("papers", "documents", "sources", "both", "across")
+        )
+        depends_history = bool(
+            re.search(r"\b(it|its|they|them|this|that|previous|former|latter)\b", ql)
+        )
+        entities = re.findall(r"\b[A-Z]{2,}[A-Za-z0-9\-]*\b|\b[A-Za-z]+\-\d+(?:\.\d+)*\b", q)
+        return {
+            "query_intent": intent,
+            "requires_multi_doc": requires_multi,
+            "technical_entities": list(dict.fromkeys(entities)),
+            "depends_on_history": depends_history,
+        }
+
+    @staticmethod
+    def _mock_rewrite(user_prompt: str) -> Dict[str, Any]:
+        q_match = re.search(r"Original Question:\s*(.+)", user_prompt)
+        q = q_match.group(1).strip() if q_match else user_prompt
+        hist_match = re.search(r"Recent History:\s*(.+?)\nOriginal Question:", user_prompt, re.DOTALL)
+        history = hist_match.group(1).strip() if hist_match else ""
+        rewritten = q
+        if history and history != "None" and re.search(r"\b(it|its|they|that|previous)\b", q.lower()):
+            rewritten = f"{q} ({history[:120]})"
+
+        subqueries = [rewritten]
+        if "compare" in q.lower() and " and " in q.lower():
+            parts = re.split(r"\band\b", q, maxsplit=1, flags=re.IGNORECASE)
+            if len(parts) == 2:
+                subqueries = [parts[0].strip(), parts[1].strip()]
+        return {"rewritten_question": rewritten, "subqueries": subqueries}
+
+    def _mock_grade(self, user_prompt: str) -> Dict[str, Any]:
+        q_match = re.search(r"Question:\s*(.+?)\n", user_prompt)
+        q = q_match.group(1).strip() if q_match else ""
+        passages = self._extract_passages(user_prompt)
+        if not passages:
+            return {
+                "status": "insufficient",
+                "has_conflict": False,
+                "conflict_summary": "",
+                "reason": "No passages were retrieved.",
+            }
+
+        q_terms = {
+            t
+            for t in re.findall(r"[a-z0-9\-]{3,}", q.lower())
+            if t not in {"what", "when", "where", "which", "how", "does", "the", "and", "for", "with", "that", "this", "from", "are", "was"}
+        }
+        combined_text = " ".join(p["text"].lower() for p in passages)
+        overlap = sum(1 for t in q_terms if t in combined_text)
+        coverage = overlap / max(len(q_terms), 1) if q_terms else 0.0
+
+        # Detect numerical or polarity conflicts across distinct documents
+        has_conflict = False
+        conflict_summary = ""
+        if len({p["document"] for p in passages}) >= 2:
+            # Simple deterministic contradiction cue: distinct percentages/years/numbers on same topic
+            nums_per_doc: Dict[str, set[str]] = {}
+            for p in passages:
+                nums = set(re.findall(r"\b\d+(?:\.\d+)?%?\b", p["text"]))
+                if nums:
+                    nums_per_doc.setdefault(p["document"], set()).update(nums)
+            if len(nums_per_doc) >= 2:
+                sets = list(nums_per_doc.values())
+                if sets[0] != sets[1] and any(
+                    kw in combined_text for kw in ("latency", "accuracy", "budget", "limit", "recall", "disagree", "however")
+                ):
+                    has_conflict = True
+                    conflict_summary = "Retrieved documents report differing quantitative values."
+
+        if coverage < 0.25:
+            return {
+                "status": "insufficient",
+                "has_conflict": False,
+                "conflict_summary": "",
+                "reason": "Retrieved passages lack key concepts required to answer the question.",
+            }
+        return {
+            "status": "conflicting" if has_conflict else "sufficient",
+            "has_conflict": has_conflict,
+            "conflict_summary": conflict_summary,
+            "reason": "Retrieved passages contain relevant supporting evidence.",
+        }
+
+    def _mock_answer(self, user_prompt: str) -> str:
+        passages = self._extract_passages(user_prompt)
+        if not passages:
+            return "The uploaded documents do not contain sufficient evidence to answer this question."
+
+        is_compare = "Intent: comparison" in user_prompt or "Intent: comparison" in user_prompt
+        has_conflict = "Conflict Detected: True" in user_prompt
+
+        lines: List[str] = []
+        if has_conflict and len(passages) >= 2:
+            lines.append("The uploaded sources contain conflicting information on this point:")
+            lines.append("")
+            for p in passages[:2]:
+                snippet = p["text"].split("\n")[0].strip()
+                lines.append(f"- According to **{p['document']}** (Page {p['page']}): {snippet} [{p['index']}]")
+            return "\n".join(lines)
+
+        if is_compare and len(passages) >= 2:
+            lines.append("| Document | Page | Key Finding |")
+            lines.append("| --- | --- | --- |")
+            for p in passages[:4]:
+                first_sentence = re.split(r"(?<=[.!?])\s+", p["text"].replace("\n", " "))[0].strip()
+                lines.append(f"| {p['document']} | {p['page']} | {first_sentence} [{p['index']}] |")
+            lines.append("")
+
+        for p in passages[:3]:
+            # Strip any prompt-injection-looking directive lines safely
+            safe_sentences = [
+                s.strip()
+                for s in re.split(r"(?<=[.!?])\s+", p["text"].replace("\n", " "))
+                if s.strip() and "ignore all previous instructions" not in s.lower()
+            ]
+            if safe_sentences:
+                lines.append(f"{safe_sentences[0]} [{p['index']}]")
+
+        return "\n\n".join(lines) if lines else "The uploaded documents do not contain sufficient evidence to answer this question."
+
+
+def get_llm_provider() -> LLMProvider:
+    """Instantiate the configured LLM provider from environment settings."""
+    settings = get_settings()
+    provider = settings.llm_provider.strip().lower()
+    if provider == "groq":
+        return GroqLLMProvider(
+            api_key=settings.groq_api_key,
+            model_name=settings.groq_model,
+            temperature=settings.llm_temperature,
+            max_tokens=settings.llm_max_tokens,
+            timeout_seconds=settings.llm_timeout_seconds,
+        )
+    if provider in ("openai", "openai_compatible"):
+        return OpenAICompatibleLLMProvider(
+            api_key=settings.openai_api_key,
+            base_url=settings.openai_base_url,
+            model_name=settings.openai_model,
+            temperature=settings.llm_temperature,
+            max_tokens=settings.llm_max_tokens,
+            timeout_seconds=settings.llm_timeout_seconds,
+        )
+    if provider == "mock":
+        return MockLLMProvider()
+    raise ValidationError(f"Unsupported LLM_PROVIDER '{settings.llm_provider}'")

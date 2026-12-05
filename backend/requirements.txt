@@ -23,3 +23,9 @@ pytesseract>=0.3.13
 
 # Phase 3 — Hybrid Retrieval & Reranking
 rank-bm25>=0.2.2
+
+# Phase 4 — LangGraph Agentic RAG Engine
+langgraph>=0.2.35
+langchain-core>=0.3.0
+groq>=0.11.0
+openai>=1.50.0

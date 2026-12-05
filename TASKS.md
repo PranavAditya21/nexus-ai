@@ -38,14 +38,14 @@
 - [x] Phase 3 tests
 
 ## Phase 4 — LangGraph Agentic RAG Engine
-- [ ] Provider-independent LLM client (Groq, OpenAI-compatible, deterministic Mock for tests)
-- [ ] Typed LangGraph state (`AgentState`)
-- [ ] Query Analyzer & History-Aware Query Rewriter nodes
-- [ ] Hybrid Retrieval & Reranking nodes
-- [ ] Evidence Grader & Conditional Routing (retry / unsupported / generate)
-- [ ] Anti-hallucination Grounded Generator (prompt-injection hardened)
-- [ ] Post-generation Citation Verifier node
-- [ ] Phase 4 node & graph tests
+- [x] Provider-independent LLM client (Groq, OpenAI-compatible, deterministic Mock for tests)
+- [x] Typed LangGraph state (`AgentState`)
+- [x] Query Analyzer & History-Aware Query Rewriter nodes
+- [x] Hybrid Retrieval & Reranking nodes
+- [x] Evidence Grader & Conditional Routing (retry / unsupported / generate)
+- [x] Anti-hallucination Grounded Generator (prompt-injection hardened)
+- [x] Post-generation Citation Verifier node
+- [x] Phase 4 node & graph tests
 
 ## Phase 5 — Chat, Streaming & Citations
 - [ ] Conversation & Message APIs

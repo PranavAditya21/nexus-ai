@@ -34,7 +34,7 @@ def _make_sample_pdf(
     for text in pages_content:
         page = doc.new_page()
         if text:
-            page.insert_text((72, 72), text, fontsize=11)
+            page.insert_textbox(pymupdf.Rect(72, 72, 520, 750), text, fontsize=11)
     pdf_bytes = doc.tobytes()
     doc.close()
     return pdf_bytes
