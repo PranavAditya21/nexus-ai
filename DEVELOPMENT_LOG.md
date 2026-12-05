@@ -53,3 +53,22 @@
 
 ### Next Task
 - **Phase 3**: Implement Advanced Hybrid Retrieval (Qdrant dense search, BM25 sparse retrieval, Reciprocal Rank Fusion, cross-encoder reranking with `BAAI/bge-reranker-base`, retrieval diagnostics, and `retrieval_logs` persistence).
+
+---
+
+## Phase 3 — Advanced Hybrid Retrieval (2026-12-06)
+
+### Implemented
+- **Dense Search**: `app/retrieval/dense_search.py` queries Qdrant using `query_points` over the `"dense"` Cosine vector space with mandatory `workspace_id` filtering and optional `document_id` filtering.
+- **Sparse BM25 Search**: `app/retrieval/sparse_search.py` implements `tokenize_technical` (preserving hyphenated/alphanumeric codes like `Llama-3.3-70B`, `CVE-2026-4412`, `NX-4090-ALPHA` alongside sub-tokens) and `BM25Okapi` over workspace-isolated chunks.
+- **RRF Fusion**: `app/retrieval/hybrid_search.py` implements `RRF_score(d) = sum(1 / (k + rank_i(d)))` with deduplication and source attribution (`dense`, `sparse`, or both).
+- **Cross-Encoder Reranker & Evidence Filter**: `app/retrieval/reranker.py` implements `CrossEncoderReranker` with sigmoid-calibrated `[0, 1]` scoring (defaulting to `cross-encoder/ms-marco-MiniLM-L-6-v2` ~85 MB to fit the host's 10.8 GB free SSD space, with `BAAI/bge-reranker-base` configurable via `RERANKER_MODEL`), plus `LexicalOverlapReranker` for deterministic offline unit tests. `app/retrieval/evidence_filter.py` & `app/retrieval/contextual_retrieval.py` handle score thresholding and technical identifier extraction.
+- **Search Service, Telemetry & Routes**: `app/database/repositories/retrieval_repo.py`, `app/services/search_service.py`, `app/api/routes/search.py` (`POST /api/v1/search`, `GET /api/v1/search/diagnostics/{request_id}`).
+
+### Commands Executed & Verified
+- Installed `rank-bm25==0.2.2`
+- Verified `CrossEncoderReranker('cross-encoder/ms-marco-MiniLM-L-6-v2', device='cpu')` (`0.9986` relevant vs `0.0` irrelevant)
+- `pytest -v` (11/11 tests passing across Phases 1, 2, and 3)
+
+### Next Task
+- **Phase 4**: Implement the LangGraph Agentic RAG Engine (provider-independent Groq/OpenAI-compatible/Mock LLM client, typed graph state, Query Analyzer, Query Rewriter, Retrieval & Reranking nodes, Evidence Grader, Conditional Retry/Unsupported routing, Grounded Generator, and Citation Verifier).

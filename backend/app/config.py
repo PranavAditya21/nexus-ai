@@ -68,7 +68,7 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_device: str = "cpu"
     embedding_batch_size: int = 16
-    reranker_model: str = "BAAI/bge-reranker-base"
+    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     reranker_device: str = "cpu"
 
     # Retrieval & Anti-Hallucination

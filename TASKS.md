@@ -29,13 +29,13 @@
 - [x] Phase 2 tests
 
 ## Phase 3 — Advanced Hybrid Retrieval
-- [ ] Dense retrieval via Qdrant with workspace/document filters
-- [ ] Sparse retrieval (BM25) scoped to authorized workspace/documents
-- [ ] Reciprocal Rank Fusion (RRF) with diagnostics
-- [ ] Cross-encoder reranker (`BAAI/bge-reranker-base` / configurable lightweight model)
-- [ ] Search & diagnostics API (`/search`, `/search/diagnostics/{request_id}`)
-- [ ] Retrieval logging to DB
-- [ ] Phase 3 tests
+- [x] Dense retrieval via Qdrant with workspace/document filters
+- [x] Sparse retrieval (BM25) scoped to authorized workspace/documents
+- [x] Reciprocal Rank Fusion (RRF) with diagnostics
+- [x] Cross-encoder reranker (`cross-encoder/ms-marco-MiniLM-L-6-v2` / configurable `BAAI/bge-reranker-base`)
+- [x] Search & diagnostics API (`/search`, `/search/diagnostics/{request_id}`)
+- [x] Retrieval logging to DB
+- [x] Phase 3 tests
 
 ## Phase 4 — LangGraph Agentic RAG Engine
 - [ ] Provider-independent LLM client (Groq, OpenAI-compatible, deterministic Mock for tests)

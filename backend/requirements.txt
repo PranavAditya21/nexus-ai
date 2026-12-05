@@ -20,3 +20,6 @@ qdrant-client>=1.12.0
 sentence-transformers>=3.1.0
 pillow>=10.4.0
 pytesseract>=0.3.13
+
+# Phase 3 — Hybrid Retrieval & Reranking
+rank-bm25>=0.2.2
