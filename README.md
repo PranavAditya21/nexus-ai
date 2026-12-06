@@ -1,3 +1,13 @@
+---
+title: NEXUS AI
+emoji: 🧠
+colorFrom: indigo
+colorTo: slate
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # NEXUS AI — Enterprise AI Research & Knowledge Intelligence Platform
 
 **NEXUS AI** is a multi-tenant, workspace-isolated **Agentic RAG** platform built for evidence-grounded research across PDF documents, research papers, and technical reports.

@@ -1,10 +1,13 @@
 """NEXUS AI FastAPI application entrypoint."""
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import AsyncIterator, Dict
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -72,6 +75,24 @@ def create_app() -> FastAPI:
     app.include_router(search.router, prefix=settings.api_v1_prefix)
     app.include_router(chat.router, prefix=settings.api_v1_prefix)
     app.include_router(analytics.router, prefix=settings.api_v1_prefix)
+
+    # Optional single-container SPA serving (used on Hugging Face Spaces / PaaS)
+    if settings.static_frontend_dir:
+        dist_dir = Path(settings.static_frontend_dir).resolve()
+        if dist_dir.is_dir() and (dist_dir / "index.html").is_file():
+            assets_dir = dist_dir / "assets"
+            if assets_dir.is_dir():
+                app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+
+            @app.get("/{full_path:path}", include_in_schema=False)
+            def serve_spa(full_path: str) -> FileResponse:
+                if full_path.startswith("api/") or full_path == "api" or full_path.startswith("health"):
+                    raise HTTPException(status_code=404, detail="Not found")
+                candidate = (dist_dir / full_path).resolve()
+                if full_path and candidate.is_file() and candidate.is_relative_to(dist_dir):
+                    return FileResponse(str(candidate))
+                return FileResponse(str(dist_dir / "index.html"))
+
     return app
 
 

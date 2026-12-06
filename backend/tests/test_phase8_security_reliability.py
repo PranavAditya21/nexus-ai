@@ -231,3 +231,30 @@ def test_sse_stream_emits_error_event_on_llm_failure(
 
         assert "event: error" in raw
         assert "Configured GROQ_MODEL is unavailable" in raw
+
+
+def test_database_url_normalization_and_spa_serving(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.config import Settings
+
+    s_pg = Settings(database_url="postgresql://user:pass@ep.neon.tech/neondb?sslmode=require")
+    assert s_pg.database_url.startswith("postgresql+psycopg://")
+
+    s_pg2 = Settings(database_url="postgres://user:pass@host/db")
+    assert s_pg2.database_url == "postgresql+psycopg://user:pass@host/db"
+
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html><body>NEXUS SPA</body></html>", encoding="utf-8")
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "static_frontend_dir", str(dist))
+    app = create_app()
+    with TestClient(app) as client:
+        spa = client.get("/chat")
+        assert spa.status_code == 200
+        assert "NEXUS SPA" in spa.text
+
+        api_404 = client.get("/api/v1/does-not-exist")
+        assert api_404.status_code == 404
