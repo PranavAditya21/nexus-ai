@@ -65,11 +65,11 @@
 - [x] Frontend tests (Vitest + Testing Library) & production build
 
 ## Phase 7 — Evaluation & Benchmarking
-- [ ] Curated sample documents & evaluation question dataset
-- [ ] Retrieval metrics (Recall@K, Precision@K, MRR, NDCG@K)
-- [ ] Generation & citation metrics (Faithfulness, Citation Correctness/Coverage, Unsupported Accuracy)
-- [ ] 4-way benchmark (Dense vs Sparse vs Hybrid vs Hybrid+Rerank)
-- [ ] `EVALUATION.md` with actual measured results
+- [x] Curated sample documents & evaluation question dataset
+- [x] Retrieval metrics (Recall@K, Precision@K, MRR, NDCG@K)
+- [x] Generation & citation metrics (Faithfulness, Citation Correctness/Coverage, Unsupported Accuracy)
+- [x] 4-way benchmark (Dense vs Sparse vs Hybrid vs Hybrid+Rerank)
+- [x] `EVALUATION.md` with actual measured results
 
 ## Phase 8 — Security & Reliability Hardening
 - [ ] Cross-tenant / workspace isolation tests
