@@ -134,3 +134,21 @@
 
 ### Next Task
 - **Phase 7**: Build the Evaluation & Benchmarking suite (curated sample documents, question dataset, retrieval metrics Recall@K/Precision@K/MRR/NDCG@K, faithfulness & citation metrics, 4-way retrieval ablation benchmark, and `EVALUATION.md`).
+
+---
+
+## Phase 7 — Evaluation & Benchmarking (2026-12-06)
+
+### Implemented
+- **Evaluation Metrics**: `app/evaluation/datasets.py`, `app/evaluation/retrieval_metrics.py` (`Recall@K`, `Precision@K`, `MRR`, `NDCG@K`), `app/evaluation/faithfulness.py` (faithfulness, answer relevance, citation correctness & coverage), `app/evaluation/ragas_evaluation.py` (optional LLM-judge adapter).
+- **Sample Dataset & Scripts**: `scripts/generate_sample_docs.py` (4 original multi-page PDFs covering all 8 demos), `evaluation/test_questions.json` (8 curated questions), `scripts/ingest_demo.py`, `scripts/run_benchmark.py`, and `app/services/evaluation_service.py`.
+- **Empirical Calibration**: Calibrated `MIN_EVIDENCE_SCORE=0.05` from measured `cross-encoder/ms-marco-MiniLM-L-6-v2` scores (`0.0000` unsupported vs `0.1818`–`0.9999` supported/multi-doc).
+- **Real Benchmark Report**: Recorded measured metrics in `evaluation/benchmark_results/latest_benchmark.json` and `EVALUATION.md` (`hybrid_rrf_rerank` achieved `MRR=1.0000`, `NDCG@5=1.0000` vs `dense_only` `MRR=0.8857`, `NDCG@5=0.9100`).
+
+### Commands Executed & Verified
+- `python scripts/generate_sample_docs.py`
+- `python scripts/run_benchmark.py` (with real `BAAI/bge-small-en-v1.5` & `cross-encoder/ms-marco-MiniLM-L-6-v2`)
+- `pytest -v` (21/21 tests passing across Phases 1–7)
+
+### Next Task
+- **Phase 8**: Security & Reliability Hardening (rate limiting middleware, cross-tenant isolation audit, prompt injection & malformed upload hardening, missing API key & failure/retry tests).

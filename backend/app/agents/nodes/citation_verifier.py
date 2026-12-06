@@ -142,7 +142,11 @@ def verify_answer_citations(
         )
 
     # Compute citation coverage & confidence
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", cleaned_answer) if len(s.strip()) > 20]
+    sentences = [
+        s.strip()
+        for s in re.split(r"(?<=[.!?])\s+(?!\[\d+\])|\n+", cleaned_answer)
+        if len(s.strip()) > 20 and not s.strip().startswith("| ---")
+    ]
     cited_sentences = sum(1 for s in sentences if re.search(r"\[\d+\]", s))
     coverage = round(cited_sentences / max(len(sentences), 1), 4) if sentences else 0.0
 

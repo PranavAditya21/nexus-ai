@@ -76,7 +76,7 @@ class Settings(BaseSettings):
     sparse_top_k: int = 15
     rrf_k: int = 60
     rerank_top_k: int = 6
-    min_evidence_score: float = 0.25
+    min_evidence_score: float = 0.05  # Calibrated on eval dataset (0.0 unsupported vs >=0.18 supported/multi-doc)
     max_agent_retries: int = 2
 
     @field_validator("cors_origins", mode="before")

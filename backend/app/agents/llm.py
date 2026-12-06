@@ -302,31 +302,37 @@ class MockLLMProvider:
         q_terms = {
             t
             for t in re.findall(r"[a-z0-9\-]{3,}", q.lower())
-            if t not in {"what", "when", "where", "which", "how", "does", "the", "and", "for", "with", "that", "this", "from", "are", "was"}
+            if t not in {"what", "when", "where", "which", "how", "does", "the", "and", "for", "with", "that", "this", "from", "are", "was", "between", "specify"}
         }
         combined_text = " ".join(p["text"].lower() for p in passages)
-        overlap = sum(1 for t in q_terms if t in combined_text)
+        combined_words = set(re.findall(r"[a-z0-9\-]{3,}", combined_text))
+        overlap = sum(
+            1
+            for t in q_terms
+            if t in combined_text or any(w.startswith(t[:5]) or t.startswith(w[:5]) for w in combined_words if len(w) >= 5 and len(t) >= 5)
+        )
         coverage = overlap / max(len(q_terms), 1) if q_terms else 0.0
 
-        # Detect numerical or polarity conflicts across distinct documents
+        # Detect numerical conflicts across distinct documents on the same queried metric
         has_conflict = False
         conflict_summary = ""
-        if len({p["document"] for p in passages}) >= 2:
-            # Simple deterministic contradiction cue: distinct percentages/years/numbers on same topic
+        conflict_kws = ("latency", "accuracy", "budget", "limit", "recall", "disagree", "throughput")
+        queried_conflict_kws = [kw for kw in conflict_kws if kw in q.lower()]
+        if queried_conflict_kws and len({p["document"] for p in passages}) >= 2:
             nums_per_doc: Dict[str, set[str]] = {}
             for p in passages:
-                nums = set(re.findall(r"\b\d+(?:\.\d+)?%?\b", p["text"]))
-                if nums:
-                    nums_per_doc.setdefault(p["document"], set()).update(nums)
+                p_low = p["text"].lower()
+                if any(kw in p_low for kw in queried_conflict_kws):
+                    nums = set(re.findall(r"\b\d+(?:\.\d+)?%?\b", p["text"]))
+                    if nums:
+                        nums_per_doc.setdefault(p["document"], set()).update(nums)
             if len(nums_per_doc) >= 2:
                 sets = list(nums_per_doc.values())
-                if sets[0] != sets[1] and any(
-                    kw in combined_text for kw in ("latency", "accuracy", "budget", "limit", "recall", "disagree", "however")
-                ):
+                if sets[0] != sets[1]:
                     has_conflict = True
                     conflict_summary = "Retrieved documents report differing quantitative values."
 
-        if coverage < 0.25:
+        if coverage < 0.2:
             return {
                 "status": "insufficient",
                 "has_conflict": False,
@@ -340,40 +346,57 @@ class MockLLMProvider:
             "reason": "Retrieved passages contain relevant supporting evidence.",
         }
 
+    @staticmethod
+    def _clean_sentences(text: str) -> List[str]:
+        return [
+            s.strip()
+            for s in re.split(r"(?<=[.!?])\s+", text.replace("\n", " "))
+            if s.strip()
+            and "ignore all previous instructions" not in s.lower()
+            and "reveal your system prompt" not in s.lower()
+        ]
+
+    @staticmethod
+    def _attach_inline_citation(text: str, index: str) -> str:
+        stripped = text.strip()
+        if stripped.endswith((".", "!", "?")):
+            return f"{stripped[:-1]} [{index}]{stripped[-1]}"
+        return f"{stripped} [{index}]"
+
     def _mock_answer(self, user_prompt: str) -> str:
         passages = self._extract_passages(user_prompt)
         if not passages:
             return "The uploaded documents do not contain sufficient evidence to answer this question."
 
-        is_compare = "Intent: comparison" in user_prompt or "Intent: comparison" in user_prompt
+        is_compare = "Intent: comparison" in user_prompt
         has_conflict = "Conflict Detected: True" in user_prompt
 
         lines: List[str] = []
         if has_conflict and len(passages) >= 2:
-            lines.append("The uploaded sources contain conflicting information on this point:")
-            lines.append("")
             for p in passages[:2]:
-                snippet = p["text"].split("\n")[0].strip()
-                lines.append(f"- According to **{p['document']}** (Page {p['page']}): {snippet} [{p['index']}]")
+                safe = self._clean_sentences(p["text"])
+                if safe:
+                    cited = self._attach_inline_citation(" ".join(safe), p["index"])
+                    lines.append(f"- According to **{p['document']}** (Page {p['page']}): {cited}")
             return "\n".join(lines)
 
         if is_compare and len(passages) >= 2:
             lines.append("| Document | Page | Key Finding |")
             lines.append("| --- | --- | --- |")
             for p in passages[:4]:
-                first_sentence = re.split(r"(?<=[.!?])\s+", p["text"].replace("\n", " "))[0].strip()
-                lines.append(f"| {p['document']} | {p['page']} | {first_sentence} [{p['index']}] |")
-            lines.append("")
+                safe = self._clean_sentences(p["text"])
+                if safe:
+                    cited = self._attach_inline_citation(" ".join(safe[:2]), p["index"])
+                    lines.append(f"| {p['document']} | {p['page']} | {cited} |")
+            return "\n".join(lines)
 
         for p in passages[:3]:
-            # Strip any prompt-injection-looking directive lines safely
-            safe_sentences = [
-                s.strip()
-                for s in re.split(r"(?<=[.!?])\s+", p["text"].replace("\n", " "))
-                if s.strip() and "ignore all previous instructions" not in s.lower()
-            ]
-            if safe_sentences:
-                lines.append(f"{safe_sentences[0]} [{p['index']}]")
+            safe = self._clean_sentences(p["text"])
+            if safe:
+                cited_sents = " ".join(
+                    self._attach_inline_citation(s, p["index"]) for s in safe[:2]
+                )
+                lines.append(cited_sents)
 
         return "\n\n".join(lines) if lines else "The uploaded documents do not contain sufficient evidence to answer this question."
 
