@@ -111,3 +111,26 @@
 
 ### Next Task
 - **Phase 6**: Build the React + TypeScript + Vite + Tailwind + PDF.js frontend and connect every screen (Login/Register, Dashboard, Workspaces, Document Library, Research Chat with SSE & clickable citations, PDF Citation Viewer, Analytics) to live backend APIs.
+
+---
+
+## Phase 6 — React + TypeScript Frontend (2026-12-06)
+
+### Implemented
+- **Tooling & Styling**: Vite 6, React 18, TypeScript 5.7, Tailwind CSS v4 (dark/light mode toggle), TanStack Query, React Router v7, Lucide icons, `react-markdown` + `remark-gfm`, `pdfjs-dist`, Vitest + Testing Library.
+- **API Client & Contexts**: `src/services/apiClient.ts` (Bearer JWT, auto refresh on 401, FormData upload, binary PDF fetch, SSE `ReadableStream` parser), `AuthContext`, `ThemeContext`, `WorkspaceContext`.
+- **Pages & Components**:
+  - `LoginPage` & `RegisterPage`
+  - `AppLayout` (responsive sidebar, workspace switcher, dark/light toggle)
+  - `DashboardPage` (real overview KPIs, recent document processing & conversations)
+  - `LibraryPage` (workspace create/rename/delete, drag-and-drop multi-PDF upload, real stage polling, metadata modal, reprocess, delete, PDF open)
+  - `ChatPage` + `CitationMarkdown` (SSE streaming, stop/retry/copy/feedback, research mode & document-scope controls, inline `[N]` citation buttons, Source Panel)
+  - `PdfCitationModal` (PDF.js canvas rendering, page navigation, zoom, text-layer highlight overlays)
+  - `AnalyticsPage` (real retrieval, citation, and evaluation metrics)
+
+### Commands Executed & Verified
+- `npm test` (`src/test/App.test.tsx` — 4/4 tests passing)
+- `npm run build` (`tsc -b && vite build` — 0 TypeScript errors, production bundle built)
+
+### Next Task
+- **Phase 7**: Build the Evaluation & Benchmarking suite (curated sample documents, question dataset, retrieval metrics Recall@K/Precision@K/MRR/NDCG@K, faithfulness & citation metrics, 4-way retrieval ablation benchmark, and `EVALUATION.md`).

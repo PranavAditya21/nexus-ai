@@ -55,14 +55,14 @@
 - [x] Phase 5 integration tests
 
 ## Phase 6 — Frontend (React + TypeScript + Vite)
-- [ ] Initialize Vite + React + TS + Tailwind + shadcn/ui components
-- [ ] Auth flow (Login / Register / Token refresh)
-- [ ] Dashboard (live backend stats)
-- [ ] Workspace Management & Document Library (drag-and-drop upload, real status polling)
-- [ ] Research Chat UI (SSE streaming, markdown, tables, inline clickable citations, controls)
-- [ ] PDF.js Citation Viewer (page navigation + passage highlight)
-- [ ] Analytics Dashboard (real DB metrics)
-- [ ] Frontend tests
+- [x] Initialize Vite + React + TS + Tailwind + UI primitives
+- [x] Auth flow (Login / Register / Token refresh)
+- [x] Dashboard (live backend stats)
+- [x] Workspace Management & Document Library (drag-and-drop upload, real status polling)
+- [x] Research Chat UI (SSE streaming, markdown, tables, inline clickable citations, controls)
+- [x] PDF.js Citation Viewer (page navigation + passage highlight)
+- [x] Analytics Dashboard (real DB metrics)
+- [x] Frontend tests (Vitest + Testing Library) & production build
 
 ## Phase 7 — Evaluation & Benchmarking
 - [ ] Curated sample documents & evaluation question dataset
