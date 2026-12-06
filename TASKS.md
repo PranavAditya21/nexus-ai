@@ -78,6 +78,6 @@
 - [x] Rate limiting verification
 
 ## Phase 9 — Deployment & Final Documentation
-- [ ] Backend & Frontend `Dockerfile`s and `docker-compose.yml` (Postgres, Qdrant, Redis, Backend, Frontend)
-- [ ] Complete `README.md`, `RAG_PIPELINE.md`, `ENGINEERING_DECISIONS.md`
-- [ ] Full end-to-end verification & Definition of Done audit
+- [x] Backend & Frontend `Dockerfile`s and `docker-compose.yml` (Postgres, Qdrant, Redis, Backend, Frontend)
+- [x] Complete `README.md`, `RAG_PIPELINE.md`, `ENGINEERING_DECISIONS.md`
+- [x] Full end-to-end verification & Definition of Done audit
