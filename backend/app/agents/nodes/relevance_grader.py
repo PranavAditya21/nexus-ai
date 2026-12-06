@@ -29,9 +29,17 @@ def make_relevance_grader_node(llm: LLMProvider, min_evidence_score: float = 0.2
             }
 
         top_score = max((c.rerank_score if c.rerank_score is not None else 0.0) for c in evidence)
+        top_dense = max((c.dense_score if c.dense_score is not None else 0.0) for c in evidence)
+        top_sparse = max((c.sparse_score if c.sparse_score is not None else 0.0) for c in evidence)
 
-        # Deterministic score gate first: if top reranker score is very low, mark weak/insufficient
-        if top_score < min_evidence_score:
+        # Multi-signal gate: only short-circuit before LLM grading when ALL retrieval signals are weak.
+        # Broad summary/author/intro queries can get low MS-MARCO logits despite strong dense/BM25 matches.
+        all_signals_weak = (
+            top_score < min_evidence_score
+            and top_dense < 0.45
+            and top_sparse < 2.0
+        )
+        if all_signals_weak:
             next_status = "weak" if retry_count < max_retries else "insufficient"
             meta["evidence_status"] = next_status
             meta["evidence_score"] = round(top_score, 4)

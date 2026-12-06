@@ -14,6 +14,7 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import get_logger, setup_logging
 from app.core.rate_limit import RateLimitMiddleware
 from app.database.connection import get_db
+from app.ingestion.vector_store import close_qdrant_client
 
 logger = get_logger(__name__)
 
@@ -29,6 +30,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         extra={"extra_data": {"env": settings.app_env, "llm_provider": settings.llm_provider}},
     )
     yield
+    close_qdrant_client()
     logger.info("NEXUS AI backend shutting down")
 
 

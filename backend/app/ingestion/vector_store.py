@@ -1,5 +1,6 @@
 """Qdrant vector store integration with workspace isolation and idempotent indexing."""
 
+import threading
 import uuid
 from typing import Any, Dict, List, Optional
 
@@ -15,23 +16,38 @@ logger = get_logger(__name__)
 DENSE_VECTOR_NAME = "dense"
 
 _CLIENT_SINGLETON: Optional[QdrantClient] = None
+_CLIENT_LOCK = threading.Lock()
 
 
 def get_qdrant_client() -> QdrantClient:
-    """Return a singleton Qdrant client using remote URL or local disk path."""
+    """Return a thread-safe singleton Qdrant client using remote URL or local disk path."""
     global _CLIENT_SINGLETON
     if _CLIENT_SINGLETON is None:
-        settings = get_settings()
-        if settings.qdrant_url:
-            _CLIENT_SINGLETON = QdrantClient(
-                url=settings.qdrant_url,
-                api_key=settings.qdrant_api_key or None,
-                timeout=30,
-            )
-        else:
-            settings.ensure_local_dirs()
-            _CLIENT_SINGLETON = QdrantClient(path=settings.qdrant_path)
+        with _CLIENT_LOCK:
+            if _CLIENT_SINGLETON is None:
+                settings = get_settings()
+                if settings.qdrant_url:
+                    _CLIENT_SINGLETON = QdrantClient(
+                        url=settings.qdrant_url,
+                        api_key=settings.qdrant_api_key or None,
+                        timeout=30,
+                    )
+                else:
+                    settings.ensure_local_dirs()
+                    _CLIENT_SINGLETON = QdrantClient(path=settings.qdrant_path)
     return _CLIENT_SINGLETON
+
+
+def close_qdrant_client() -> None:
+    """Close the singleton Qdrant client cleanly on server shutdown/reload."""
+    global _CLIENT_SINGLETON
+    with _CLIENT_LOCK:
+        if _CLIENT_SINGLETON is not None:
+            try:
+                _CLIENT_SINGLETON.close()
+            except Exception:
+                pass
+            _CLIENT_SINGLETON = None
 
 
 def chunk_point_id(chunk_id: str) -> str:

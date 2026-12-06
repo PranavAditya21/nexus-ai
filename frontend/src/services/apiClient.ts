@@ -182,16 +182,23 @@ export const api = {
     },
     signal?: AbortSignal
   ): Promise<void> => {
-    const { accessToken } = getStoredTokens();
-    const res = await fetch(`${API_BASE}/chat`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-      },
-      body: JSON.stringify({ ...payload, stream: true }),
-      signal,
-    });
+    let { accessToken } = getStoredTokens();
+    const doFetch = (token: string | null) =>
+      fetch(`${API_BASE}/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ ...payload, stream: true }),
+        signal,
+      });
+
+    let res = await doFetch(accessToken);
+    if (res.status === 401) {
+      accessToken = await refreshAccessToken();
+      if (accessToken) res = await doFetch(accessToken);
+    }
 
     if (!res.ok || !res.body) {
       let detail = `Chat request failed (${res.status})`;
@@ -228,6 +235,7 @@ export const api = {
         if (eventName === "status") handlers.onStatus?.(parsed.stage, parsed);
         else if (eventName === "token") handlers.onToken?.(parsed.token || "");
         else if (eventName === "done") handlers.onDone?.(parsed as ChatResponse);
+        else if (eventName === "error") throw new ApiError(String(parsed.detail || "Streaming error"), 500);
       }
     }
   },

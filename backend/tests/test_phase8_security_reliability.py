@@ -175,3 +175,59 @@ def test_oversized_and_spoofed_uploads_rejected_and_sse_prompt_injection_isolate
 
         assert "untrusted data" in raw.lower()
         assert "ignore all previous instructions" not in raw.lower()
+
+
+def test_sse_stream_emits_error_event_on_llm_failure(
+    db_session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = get_settings()
+    rate_limiter.reset()
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path / "uploads"))
+
+    class _FailingLLM(MockLLMProvider):
+        def stream(self, system_prompt: str, user_prompt: str, temperature=None, max_tokens=None):
+            raise ValidationError("Configured GROQ_MODEL is unavailable")
+            yield ""  # pragma: no cover
+
+    store = QdrantVectorStore(client=QdrantClient(":memory:"), collection_name="test_phase8_err")
+    embedder = DeterministicTestEmbedder(dimension=384)
+    reranker = LexicalOverlapReranker()
+    app = create_app()
+
+    def _override_db() -> Generator[Session, None, None]:
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_document_service] = lambda: DocumentService(
+        db=db_session, embedder=embedder, vector_store=store
+    )
+    app.dependency_overrides[get_chat_service] = lambda: ChatService(
+        db=db_session, llm=_FailingLLM(), embedder=embedder, vector_store=store, reranker=reranker
+    )
+
+    with TestClient(app) as client:
+        reg = client.post(
+            "/api/v1/auth/register",
+            json={"email": "sse_err@nexus.ai", "password": "StrongPass123!", "full_name": "Err"},
+        )
+        headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+        ws_id = client.post("/api/v1/workspaces", json={"name": "Err WS"}, headers=headers).json()["id"]
+        pdf = _make_pdf("1. Section\n\nNEXUS AI uses hybrid retrieval with Qdrant and BM25.")
+        up = client.post(
+            f"/api/v1/workspaces/{ws_id}/documents?sync=true",
+            files=[("files", ("doc.pdf", pdf, "application/pdf"))],
+            headers=headers,
+        )
+        assert up.status_code == 201
+
+        with client.stream(
+            "POST",
+            "/api/v1/chat",
+            json={"workspace_id": ws_id, "question": "What does NEXUS AI use?", "stream": True},
+            headers=headers,
+        ) as resp:
+            assert resp.status_code == 200
+            raw = "".join(resp.iter_text())
+
+        assert "event: error" in raw
+        assert "Configured GROQ_MODEL is unavailable" in raw

@@ -233,60 +233,105 @@ class ChatService:
 
         def _generator() -> Iterator[str]:
             t0 = time.perf_counter()
-            yield _sse_event(
-                "status",
-                {
-                    "stage": "retrieving_and_grading",
-                    "conversation_id": conv.id,
-                    "user_message_id": user_msg.id,
-                },
-            )
+            try:
+                yield _sse_event(
+                    "status",
+                    {
+                        "stage": "retrieving_and_grading",
+                        "conversation_id": conv.id,
+                        "user_message_id": user_msg.id,
+                    },
+                )
 
-            evidence_graph = build_evidence_gathering_graph(
-                db=self.db,
-                llm=llm_client,
-                embedder=self.embedder,
-                vector_store=self.vector_store,
-                reranker=self.reranker,
-            )
-            state = evidence_graph.invoke(
-                {
-                    "user_id": user.id,
-                    "workspace_id": payload.workspace_id,
-                    "conversation_id": conv.id,
-                    "document_ids": valid_doc_ids,
-                    "research_mode": payload.research_mode,
-                    "top_k": payload.top_k,
-                    "rerank_top_k": payload.rerank_top_k,
-                    "original_question": payload.question.strip(),
-                    "conversation_context": history,
-                    "retry_count": 0,
-                    "max_retries": self.settings.max_agent_retries,
-                    "execution_metadata": {},
-                }
-            )
-            self._log_retrieval(state, payload.workspace_id, user.id)
+                evidence_graph = build_evidence_gathering_graph(
+                    db=self.db,
+                    llm=llm_client,
+                    embedder=self.embedder,
+                    vector_store=self.vector_store,
+                    reranker=self.reranker,
+                )
+                state = evidence_graph.invoke(
+                    {
+                        "user_id": user.id,
+                        "workspace_id": payload.workspace_id,
+                        "conversation_id": conv.id,
+                        "document_ids": valid_doc_ids,
+                        "research_mode": payload.research_mode,
+                        "top_k": payload.top_k,
+                        "rerank_top_k": payload.rerank_top_k,
+                        "original_question": payload.question.strip(),
+                        "conversation_context": history,
+                        "retry_count": 0,
+                        "max_retries": self.settings.max_agent_retries,
+                        "execution_metadata": {},
+                    }
+                )
+                self._log_retrieval(state, payload.workspace_id, user.id)
 
-            meta = dict(state.get("execution_metadata") or {})
-            evidence = state.get("evidence") or []
-            supporting_docs = list(
-                dict.fromkeys(c.original_filename for c in evidence if c.original_filename)
-            )
-            meta["supporting_documents"] = supporting_docs
-            meta["retry_count"] = int(state.get("retry_count", 0))
+                meta = dict(state.get("execution_metadata") or {})
+                evidence = state.get("evidence") or []
+                supporting_docs = list(
+                    dict.fromkeys(c.original_filename for c in evidence if c.original_filename)
+                )
+                meta["supporting_documents"] = supporting_docs
+                meta["retry_count"] = int(state.get("retry_count", 0))
 
-            if state.get("evidence_status") == "insufficient":
-                answer = UNSUPPORTED_DEFAULT_MESSAGE
-                yield _sse_event("token", {"token": answer})
+                if state.get("evidence_status") == "insufficient":
+                    answer = UNSUPPORTED_DEFAULT_MESSAGE
+                    yield _sse_event("token", {"token": answer})
+                    latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                    assistant_msg = self.repo.add_assistant_message(
+                        conversation=conv,
+                        content=answer,
+                        citations=[],
+                        confidence=0.0,
+                        is_unsupported=True,
+                        unsupported_reason=state.get("unsupported_reason")
+                        or "Insufficient evidence in uploaded documents.",
+                        latency_ms=latency_ms,
+                        execution_metadata=meta,
+                    )
+                    resp_obj = ChatResponse(
+                        conversation_id=conv.id,
+                        conversation_title=conv.title,
+                        user_message=self._to_message_response(user_msg),
+                        assistant_message=self._to_message_response(assistant_msg),
+                        supporting_documents=[],
+                    )
+                    yield _sse_event("done", resp_obj.model_dump(mode="json"))
+                    return
+
+                yield _sse_event("status", {"stage": "generating"})
+                system_prompt, user_prompt, injection_detected = build_generation_prompts(state)
+                if injection_detected:
+                    meta["prompt_injection_detected"] = True
+                meta["llm_provider"] = llm_client.provider_name
+                meta["llm_model"] = llm_client.model_name
+
+                chunks_buf: List[str] = []
+                for token in llm_client.stream(system_prompt=system_prompt, user_prompt=user_prompt):
+                    chunks_buf.append(token)
+                    yield _sse_event("token", {"token": token})
+
+                raw_answer = "".join(chunks_buf).strip() or UNSUPPORTED_DEFAULT_MESSAGE
+                yield _sse_event("status", {"stage": "verifying_citations"})
+
+                cleaned_answer, citations, confidence, cit_diag = verify_answer_citations(
+                    answer=raw_answer,
+                    evidence=evidence,
+                    workspace_id=payload.workspace_id,
+                    db=self.db,
+                )
+                meta.update(cit_diag)
                 latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
                 assistant_msg = self.repo.add_assistant_message(
                     conversation=conv,
-                    content=answer,
-                    citations=[],
-                    confidence=0.0,
-                    is_unsupported=True,
-                    unsupported_reason=state.get("unsupported_reason")
-                    or "Insufficient evidence in uploaded documents.",
+                    content=cleaned_answer,
+                    citations=citations,
+                    confidence=confidence,
+                    is_unsupported=False,
+                    unsupported_reason=None,
                     latency_ms=latency_ms,
                     execution_metadata=meta,
                 )
@@ -295,53 +340,11 @@ class ChatService:
                     conversation_title=conv.title,
                     user_message=self._to_message_response(user_msg),
                     assistant_message=self._to_message_response(assistant_msg),
-                    supporting_documents=[],
+                    supporting_documents=supporting_docs,
                 )
                 yield _sse_event("done", resp_obj.model_dump(mode="json"))
-                return
-
-            yield _sse_event("status", {"stage": "generating"})
-            system_prompt, user_prompt, injection_detected = build_generation_prompts(state)
-            if injection_detected:
-                meta["prompt_injection_detected"] = True
-            meta["llm_provider"] = llm_client.provider_name
-            meta["llm_model"] = llm_client.model_name
-
-            chunks_buf: List[str] = []
-            for token in llm_client.stream(system_prompt=system_prompt, user_prompt=user_prompt):
-                chunks_buf.append(token)
-                yield _sse_event("token", {"token": token})
-
-            raw_answer = "".join(chunks_buf).strip() or UNSUPPORTED_DEFAULT_MESSAGE
-            yield _sse_event("status", {"stage": "verifying_citations"})
-
-            cleaned_answer, citations, confidence, cit_diag = verify_answer_citations(
-                answer=raw_answer,
-                evidence=evidence,
-                workspace_id=payload.workspace_id,
-                db=self.db,
-            )
-            meta.update(cit_diag)
-            latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-
-            assistant_msg = self.repo.add_assistant_message(
-                conversation=conv,
-                content=cleaned_answer,
-                citations=citations,
-                confidence=confidence,
-                is_unsupported=False,
-                unsupported_reason=None,
-                latency_ms=latency_ms,
-                execution_metadata=meta,
-            )
-            resp_obj = ChatResponse(
-                conversation_id=conv.id,
-                conversation_title=conv.title,
-                user_message=self._to_message_response(user_msg),
-                assistant_message=self._to_message_response(assistant_msg),
-                supporting_documents=supporting_docs,
-            )
-            yield _sse_event("done", resp_obj.model_dump(mode="json"))
+            except Exception as exc:
+                yield _sse_event("error", {"detail": str(exc)})
 
         return _generator()
 

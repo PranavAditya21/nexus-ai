@@ -78,6 +78,21 @@ class GroqLLMProvider:
         self.default_max_tokens = max_tokens
         self.client = Groq(api_key=api_key, timeout=timeout_seconds)
 
+    def _translate_groq_error(self, exc: Exception) -> ValidationError:
+        msg = str(exc)
+        if "model_not_found" in msg or "does not exist" in msg:
+            available = ""
+            try:
+                models = [m.id for m in self.client.models.list().data[:8]]
+                if models:
+                    available = f" Available models: {', '.join(models)}."
+            except Exception:
+                pass
+            return ValidationError(
+                f"Configured GROQ_MODEL '{self.model_name}' is unavailable on your Groq account.{available}"
+            )
+        return ValidationError(f"Groq API error: {msg}")
+
     def generate(
         self,
         system_prompt: str,
@@ -85,19 +100,22 @@ class GroqLLMProvider:
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
     ) -> str:
-        resp = self.client.chat.completions.create(
-            model=self.model_name,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=self.default_temperature if temperature is None else temperature,
-            max_tokens=self.default_max_tokens if max_tokens is None else max_tokens,
-        )
-        return (resp.choices[0].message.content or "").strip()
+        try:
+            resp = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=self.default_temperature if temperature is None else temperature,
+                max_tokens=self.default_max_tokens if max_tokens is None else max_tokens,
+            )
+            return (resp.choices[0].message.content or "").strip()
+        except Exception as exc:
+            raise self._translate_groq_error(exc) from exc
 
     def generate_json(self, system_prompt: str, user_prompt: str) -> Dict[str, Any]:
-        raw = self.generate(system_prompt=system_prompt, user_prompt=user_prompt, temperature=0.0, max_tokens=700)
+        raw = self.generate(system_prompt=system_prompt, user_prompt=user_prompt, temperature=0.0, max_tokens=1024)
         return extract_json_object(raw)
 
     def stream(
@@ -107,20 +125,23 @@ class GroqLLMProvider:
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
     ) -> Iterator[str]:
-        stream = self.client.chat.completions.create(
-            model=self.model_name,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=self.default_temperature if temperature is None else temperature,
-            max_tokens=self.default_max_tokens if max_tokens is None else max_tokens,
-            stream=True,
-        )
-        for chunk in stream:
-            delta = chunk.choices[0].delta.content if chunk.choices else None
-            if delta:
-                yield delta
+        try:
+            stream = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=self.default_temperature if temperature is None else temperature,
+                max_tokens=self.default_max_tokens if max_tokens is None else max_tokens,
+                stream=True,
+            )
+            for chunk in stream:
+                delta = chunk.choices[0].delta.content if chunk.choices else None
+                if delta:
+                    yield delta
+        except Exception as exc:
+            raise self._translate_groq_error(exc) from exc
 
 
 class OpenAICompatibleLLMProvider:
@@ -147,6 +168,21 @@ class OpenAICompatibleLLMProvider:
         self.default_max_tokens = max_tokens
         self.client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout_seconds)
 
+    def _translate_groq_error(self, exc: Exception) -> ValidationError:
+        msg = str(exc)
+        if "model_not_found" in msg or "does not exist" in msg:
+            available = ""
+            try:
+                models = [m.id for m in self.client.models.list().data[:8]]
+                if models:
+                    available = f" Available models: {', '.join(models)}."
+            except Exception:
+                pass
+            return ValidationError(
+                f"Configured GROQ_MODEL '{self.model_name}' is unavailable on your Groq account.{available}"
+            )
+        return ValidationError(f"Groq API error: {msg}")
+
     def generate(
         self,
         system_prompt: str,
@@ -154,19 +190,22 @@ class OpenAICompatibleLLMProvider:
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
     ) -> str:
-        resp = self.client.chat.completions.create(
-            model=self.model_name,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=self.default_temperature if temperature is None else temperature,
-            max_tokens=self.default_max_tokens if max_tokens is None else max_tokens,
-        )
-        return (resp.choices[0].message.content or "").strip()
+        try:
+            resp = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=self.default_temperature if temperature is None else temperature,
+                max_tokens=self.default_max_tokens if max_tokens is None else max_tokens,
+            )
+            return (resp.choices[0].message.content or "").strip()
+        except Exception as exc:
+            raise self._translate_groq_error(exc) from exc
 
     def generate_json(self, system_prompt: str, user_prompt: str) -> Dict[str, Any]:
-        raw = self.generate(system_prompt=system_prompt, user_prompt=user_prompt, temperature=0.0, max_tokens=700)
+        raw = self.generate(system_prompt=system_prompt, user_prompt=user_prompt, temperature=0.0, max_tokens=1024)
         return extract_json_object(raw)
 
     def stream(
@@ -176,20 +215,23 @@ class OpenAICompatibleLLMProvider:
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
     ) -> Iterator[str]:
-        stream = self.client.chat.completions.create(
-            model=self.model_name,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=self.default_temperature if temperature is None else temperature,
-            max_tokens=self.default_max_tokens if max_tokens is None else max_tokens,
-            stream=True,
-        )
-        for chunk in stream:
-            delta = chunk.choices[0].delta.content if chunk.choices else None
-            if delta:
-                yield delta
+        try:
+            stream = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=self.default_temperature if temperature is None else temperature,
+                max_tokens=self.default_max_tokens if max_tokens is None else max_tokens,
+                stream=True,
+            )
+            for chunk in stream:
+                delta = chunk.choices[0].delta.content if chunk.choices else None
+                if delta:
+                    yield delta
+        except Exception as exc:
+            raise self._translate_groq_error(exc) from exc
 
 
 class MockLLMProvider:

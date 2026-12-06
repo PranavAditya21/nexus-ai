@@ -29,9 +29,17 @@ def build_contextual_query(
     if not conversation_history:
         return cleaned
 
+    # Ignore document-deictic phrases like "this paper", "this document", "of this"
+    deictic_doc_ref = bool(
+        re.search(r"\b(this|the)\s+(paper|document|report|pdf|study|file|article)\b", cleaned.lower())
+        or re.search(r"\bof\s+this\b", cleaned.lower())
+    )
+    if deictic_doc_ref:
+        return cleaned
+
     # Only append minimal topic anchor when pronoun/coreference appears in a short follow-up
     has_pronoun = bool(
-        re.search(r"\b(it|its|they|them|their|this|that|these|those|former|latter|previous)\b", cleaned.lower())
+        re.search(r"\b(it|its|they|them|their|former|latter|previous)\b", cleaned.lower())
     )
     if not has_pronoun:
         return cleaned
