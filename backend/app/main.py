@@ -2,13 +2,12 @@
 
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import AsyncIterator, Dict
+from typing import Any, AsyncIterator, Dict
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.routes import analytics, auth, chat, documents, search, workspaces
@@ -16,7 +15,7 @@ from app.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import get_logger, setup_logging
 from app.core.rate_limit import RateLimitMiddleware
-from app.database.connection import get_db
+from app.database.connection import check_database_connection, get_db
 from app.ingestion.vector_store import close_qdrant_client
 
 logger = get_logger(__name__)
@@ -64,10 +63,21 @@ def create_app() -> FastAPI:
         return {"status": "ok", "service": settings.app_name}
 
     @app.get("/health/ready", tags=["Health"])
-    def readiness_check(db: Session = Depends(get_db)) -> Dict[str, str]:
+    def readiness_check(db: Session = Depends(get_db)) -> Any:
         """Readiness check verifying database connectivity."""
-        db.execute(text("SELECT 1"))
-        return {"status": "ready", "database": "connected"}
+        try:
+            info = check_database_connection(db=db)
+            return {
+                "status": "ready",
+                "database": "connected",
+                "dialect": info["dialect"],
+                "latency_ms": info["latency_ms"],
+            }
+        except Exception:
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={"status": "unavailable", "database": "disconnected"},
+            )
 
     app.include_router(auth.router, prefix=settings.api_v1_prefix)
     app.include_router(workspaces.router, prefix=settings.api_v1_prefix)

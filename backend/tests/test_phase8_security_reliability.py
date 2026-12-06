@@ -258,3 +258,48 @@ def test_database_url_normalization_and_spa_serving(
 
         api_404 = client.get("/api/v1/does-not-exist")
         assert api_404.status_code == 404
+
+
+def test_huggingface_api_embedder_and_lightweight_reranker(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+    from app.ingestion.embeddings import HuggingFaceApiEmbedder, get_embedding_provider
+    from app.retrieval.reranker import LexicalOverlapReranker, get_reranker_provider
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "embedding_provider", "huggingface_api")
+    monkeypatch.setattr(settings, "hf_api_token", "")
+    with pytest.raises(ValidationError) as exc_hf:
+        get_embedding_provider()
+    assert "HF_API_TOKEN" in exc_hf.value.message
+
+    monkeypatch.setattr(settings, "reranker_provider", "lightweight")
+    reranker = get_reranker_provider()
+    assert isinstance(reranker, LexicalOverlapReranker)
+
+    captured: list[dict] = []
+
+    class _MockResp:
+        def __init__(self, data):
+            self._data = data
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self):
+            return self._data
+
+    def _fake_post(self, url, headers=None, json=None):
+        captured.append({"url": url, "json": json})
+        if isinstance(json["inputs"], list):
+            return _MockResp([[3.0, 4.0], [0.0, 5.0]])
+        return _MockResp([3.0, 4.0])
+
+    monkeypatch.setattr(httpx.Client, "post", _fake_post)
+    embedder = HuggingFaceApiEmbedder(api_token="hf_test_token", model_name="BAAI/bge-small-en-v1.5")
+    doc_vecs = embedder.embed_documents(["doc one", "doc two"])
+    assert len(doc_vecs) == 2
+    assert abs(doc_vecs[0][0] - 0.6) < 1e-6 and abs(doc_vecs[0][1] - 0.8) < 1e-6
+
+    q_vec = embedder.embed_query("what is rag?")
+    assert abs(q_vec[0] - 0.6) < 1e-6
+    assert "Represent this sentence for searching relevant passages:" in captured[-1]["json"]["inputs"]

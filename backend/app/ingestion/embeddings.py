@@ -6,7 +6,10 @@ import time
 from collections import OrderedDict
 from typing import Dict, List, Protocol, Tuple
 
+import httpx
+
 from app.config import get_settings
+from app.core.exceptions import ValidationError
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -167,9 +170,86 @@ class DeterministicTestEmbedder:
         return self._embed_one(query)
 
 
+class HuggingFaceApiEmbedder:
+    """Zero-PyTorch remote embedding client using Hugging Face Inference Router."""
+
+    def __init__(
+        self,
+        api_token: str,
+        model_name: str = "BAAI/bge-small-en-v1.5",
+        dimension: int = 384,
+        batch_size: int = 16,
+        timeout_seconds: int = 30,
+    ) -> None:
+        if not api_token:
+            raise ValidationError(
+                "HF_API_TOKEN is required when EMBEDDING_PROVIDER=huggingface_api."
+            )
+        self.api_token = api_token
+        self.model_name = model_name
+        self.dimension = dimension
+        self.batch_size = batch_size
+        self.timeout_seconds = timeout_seconds
+        self.endpoint = (
+            f"https://router.huggingface.co/hf-inference/models/{model_name}/pipeline/feature-extraction"
+        )
+
+    @staticmethod
+    def _l2_normalize(vec: List[float]) -> List[float]:
+        norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+        return [v / norm for v in vec]
+
+    def _request_embeddings(self, texts: List[str]) -> List[List[float]]:
+        headers = {
+            "Authorization": f"Bearer {self.api_token}",
+            "Content-Type": "application/json",
+        }
+        payload = {"inputs": texts if len(texts) > 1 else texts[0]}
+        last_exc: Exception | None = None
+        for attempt in range(3):
+            try:
+                with httpx.Client(timeout=self.timeout_seconds) as client:
+                    resp = client.post(self.endpoint, headers=headers, json=payload)
+                resp.raise_for_status()
+                data = resp.json()
+                # Normalize single vs batch response shapes
+                raw_vectors = [data] if len(texts) == 1 and data and isinstance(data[0], (int, float)) else data
+                vectors = [self._l2_normalize([float(x) for x in v]) for v in raw_vectors]
+                if vectors:
+                    self.dimension = len(vectors[0])
+                return vectors
+            except Exception as exc:
+                last_exc = exc
+                if attempt < 2:
+                    time.sleep(0.8 * (attempt + 1))
+        raise RuntimeError(f"Hugging Face embedding API failed: {last_exc}")
+
+    def embed_documents(self, texts: List[str]) -> List[List[float]]:
+        if not texts:
+            return []
+        all_vectors: List[List[float]] = []
+        for start in range(0, len(texts), self.batch_size):
+            batch = texts[start : start + self.batch_size]
+            all_vectors.extend(self._request_embeddings(batch))
+        return all_vectors
+
+    def embed_query(self, query: str) -> List[float]:
+        formatted = query
+        if "bge-" in self.model_name.lower() and "reranker" not in self.model_name.lower():
+            formatted = f"Represent this sentence for searching relevant passages: {query}"
+        return self._request_embeddings([formatted])[0]
+
+
 def get_embedding_provider() -> EmbeddingProvider:
     """Construct the configured embedding provider from settings."""
     settings = get_settings()
+    provider = settings.embedding_provider.strip().lower()
+    if provider == "huggingface_api":
+        return HuggingFaceApiEmbedder(
+            api_token=settings.hf_api_token,
+            model_name=settings.embedding_model,
+            batch_size=settings.embedding_batch_size,
+        )
     return SentenceTransformerEmbedder(
         model_name=settings.embedding_model,
         device=settings.embedding_device,

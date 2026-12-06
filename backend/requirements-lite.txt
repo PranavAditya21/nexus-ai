@@ -1,0 +1,21 @@
+# Lightweight production requirements for 512 MB RAM free-tier PaaS (Render Free)
+# Uses EMBEDDING_PROVIDER=huggingface_api and RERANKER_PROVIDER=lightweight (no PyTorch in RAM).
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+pydantic>=2.9.0,<3.0.0
+pydantic-settings>=2.5.0,<3.0.0
+email-validator>=2.2.0
+sqlalchemy>=2.0.35,<2.1.0
+alembic>=1.13.3,<2.0.0
+psycopg[binary]>=3.2.0
+argon2-cffi>=23.1.0
+pyjwt>=2.9.0,<3.0.0
+python-multipart>=0.0.12
+httpx>=0.27.2
+pymupdf>=1.24.10
+qdrant-client>=1.12.0
+rank-bm25>=0.2.2
+langgraph>=0.2.35
+langchain-core>=0.3.0
+groq>=0.11.0
+openai>=1.50.0

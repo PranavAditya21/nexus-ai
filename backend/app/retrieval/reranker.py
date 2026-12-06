@@ -104,8 +104,10 @@ class LexicalOverlapReranker:
 
 
 def get_reranker_provider() -> RerankerProvider:
-    """Construct the configured cross-encoder reranker."""
+    """Construct the configured reranker ('local' CrossEncoder or 'lightweight' for 512MB PaaS)."""
     settings = get_settings()
+    if settings.reranker_provider.strip().lower() == "lightweight":
+        return LexicalOverlapReranker(model_name="lightweight-lexical-reranker")
     return CrossEncoderReranker(
         model_name=settings.reranker_model,
         device=settings.reranker_device,

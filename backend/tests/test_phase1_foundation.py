@@ -21,7 +21,11 @@ def test_health_endpoints(client: TestClient) -> None:
 
     ready = client.get("/health/ready")
     assert ready.status_code == 200
-    assert ready.json() == {"status": "ready", "database": "connected"}
+    body = ready.json()
+    assert body["status"] == "ready"
+    assert body["database"] == "connected"
+    assert body["dialect"] == "sqlite"
+    assert isinstance(body["latency_ms"], float)
 
 
 def test_argon2_password_hashing() -> None:

@@ -67,9 +67,12 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = 45
 
     # Embeddings & Reranker
+    embedding_provider: str = "local"  # local | huggingface_api
+    hf_api_token: str = ""
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_device: str = "cpu"
     embedding_batch_size: int = 16
+    reranker_provider: str = "local"  # local | lightweight
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     reranker_device: str = "cpu"
 
