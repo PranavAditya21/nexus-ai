@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict
 
 
-SENSITIVE_KEYS = {"password", "hashed_password", "token", "access_token", "refresh_token", "api_key", "secret"}
+SENSITIVE_SUBSTRINGS = ("password", "token", "api_key", "secret", "authorization")
 
 
 class StructuredJsonFormatter(logging.Formatter):
@@ -23,7 +23,8 @@ class StructuredJsonFormatter(logging.Formatter):
         extra = getattr(record, "extra_data", None)
         if isinstance(extra, dict):
             for key, value in extra.items():
-                if key.lower() in SENSITIVE_KEYS:
+                key_l = key.lower()
+                if any(s in key_l for s in SENSITIVE_SUBSTRINGS):
                     payload[key] = "[REDACTED]"
                 else:
                     payload[key] = value

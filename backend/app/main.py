@@ -12,6 +12,7 @@ from app.api.routes import analytics, auth, chat, documents, search, workspaces
 from app.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import get_logger, setup_logging
+from app.core.rate_limit import RateLimitMiddleware
 from app.database.connection import get_db
 
 logger = get_logger(__name__)
@@ -48,6 +49,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(RateLimitMiddleware)
 
     register_exception_handlers(app)
 

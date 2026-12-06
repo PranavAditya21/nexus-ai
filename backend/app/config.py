@@ -79,6 +79,11 @@ class Settings(BaseSettings):
     min_evidence_score: float = 0.05  # Calibrated on eval dataset (0.0 unsupported vs >=0.18 supported/multi-doc)
     max_agent_retries: int = 2
 
+    # Rate Limiting
+    rate_limit_enabled: bool = True
+    rate_limit_auth_per_minute: int = 60
+    rate_limit_chat_per_minute: int = 60
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: object) -> List[str]:

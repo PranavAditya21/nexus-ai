@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.rate_limit import rate_limiter
 from app.database.connection import Base, get_db
 from app.main import create_app
 
@@ -15,6 +16,7 @@ from app.main import create_app
 @pytest.fixture()
 def db_session() -> Generator[Session, None, None]:
     """Create a fresh in-memory SQLite database with FK enforcement for each test."""
+    rate_limiter.reset()
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},

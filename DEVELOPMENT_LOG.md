@@ -152,3 +152,18 @@
 
 ### Next Task
 - **Phase 8**: Security & Reliability Hardening (rate limiting middleware, cross-tenant isolation audit, prompt injection & malformed upload hardening, missing API key & failure/retry tests).
+
+---
+
+## Phase 8 — Security & Reliability Hardening (2026-12-06)
+
+### Implemented
+- **Rate Limiting Middleware**: `app/core/rate_limit.py` implements thread-safe sliding-window rate limiting on `/auth/*`, `/chat`, and `/search` returning HTTP `429` with `Retry-After` headers.
+- **Log Redaction Hardening**: Updated `app/core/logging.py` to redact any extra field containing `password`, `token`, `api_key`, `secret`, or `authorization`.
+- **Security & Reliability Verification**: `backend/tests/test_phase8_security_reliability.py` verifies secret redaction in structured logs, clean HTTP `422` errors when `GROQ_API_KEY` / `OPENAI_API_KEY` are missing, rate limit enforcement (`429`), oversized/spoofed upload rejection, and SSE prompt-injection isolation.
+
+### Commands Executed & Verified
+- `pytest -v` (25/25 tests passing across Phases 1–8)
+
+### Next Task
+- **Phase 9**: Final deployment packaging (`backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml` with persistent volumes and health checks), complete `README.md`, `RAG_PIPELINE.md`, `ENGINEERING_DECISIONS.md`, and final Definition of Done audit.

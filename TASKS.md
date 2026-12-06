@@ -72,10 +72,10 @@
 - [x] `EVALUATION.md` with actual measured results
 
 ## Phase 8 — Security & Reliability Hardening
-- [ ] Cross-tenant / workspace isolation tests
-- [ ] Prompt injection resistance tests
-- [ ] Malformed upload, missing API key, and failure/retry tests
-- [ ] Rate limiting verification
+- [x] Cross-tenant / workspace isolation tests
+- [x] Prompt injection resistance tests
+- [x] Malformed upload, missing API key, and failure/retry tests
+- [x] Rate limiting verification
 
 ## Phase 9 — Deployment & Final Documentation
 - [ ] Backend & Frontend `Dockerfile`s and `docker-compose.yml` (Postgres, Qdrant, Redis, Backend, Frontend)
