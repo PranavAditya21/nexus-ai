@@ -67,9 +67,11 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = 45
 
     # Embeddings & Reranker
-    embedding_provider: str = "local"  # local | huggingface_api
+    embedding_provider: str = "local"  # local | gemini_api | huggingface_api
+    gemini_api_key: str = ""
     hf_api_token: str = ""
     embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_dimension: int = 384
     embedding_device: str = "cpu"
     embedding_batch_size: int = 16
     reranker_provider: str = "local"  # local | lightweight

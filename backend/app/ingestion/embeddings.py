@@ -15,6 +15,12 @@ from app.core.logging import get_logger
 logger = get_logger(__name__)
 
 
+def _l2_normalize(vec: List[float]) -> List[float]:
+    """L2-normalize an embedding vector for cosine similarity."""
+    norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+    return [v / norm for v in vec]
+
+
 class EmbeddingProvider(Protocol):
     """Interface for document and query embedding providers."""
 
@@ -160,8 +166,7 @@ class DeterministicTestEmbedder:
             bucket = int.from_bytes(digest[:4], "big") % self.dimension
             sign = 1.0 if digest[4] % 2 == 0 else -1.0
             vec[bucket] += sign
-        norm = math.sqrt(sum(v * v for v in vec)) or 1.0
-        return [v / norm for v in vec]
+        return _l2_normalize(vec)
 
     def embed_documents(self, texts: List[str]) -> List[List[float]]:
         return [self._embed_one(t) for t in texts]
@@ -194,11 +199,6 @@ class HuggingFaceApiEmbedder:
             f"https://router.huggingface.co/hf-inference/models/{model_name}/pipeline/feature-extraction"
         )
 
-    @staticmethod
-    def _l2_normalize(vec: List[float]) -> List[float]:
-        norm = math.sqrt(sum(v * v for v in vec)) or 1.0
-        return [v / norm for v in vec]
-
     def _request_embeddings(self, texts: List[str]) -> List[List[float]]:
         headers = {
             "Authorization": f"Bearer {self.api_token}",
@@ -214,7 +214,7 @@ class HuggingFaceApiEmbedder:
                 data = resp.json()
                 # Normalize single vs batch response shapes
                 raw_vectors = [data] if len(texts) == 1 and data and isinstance(data[0], (int, float)) else data
-                vectors = [self._l2_normalize([float(x) for x in v]) for v in raw_vectors]
+                vectors = [_l2_normalize([float(x) for x in v]) for v in raw_vectors]
                 if vectors:
                     self.dimension = len(vectors[0])
                 return vectors
@@ -240,10 +240,129 @@ class HuggingFaceApiEmbedder:
         return self._request_embeddings([formatted])[0]
 
 
+class GeminiApiEmbedder:
+    """Zero-PyTorch remote embedding client using Google Gemini Embedding API."""
+
+    def __init__(
+        self,
+        api_key: str,
+        model_name: str = "gemini-embedding-001",
+        dimension: int = 384,
+        batch_size: int = 16,
+        timeout_seconds: int = 30,
+    ) -> None:
+        if not api_key or not api_key.strip():
+            raise ValidationError(
+                "GEMINI_API_KEY is required when EMBEDDING_PROVIDER=gemini_api."
+            )
+        cleaned_model = model_name.strip()
+        if cleaned_model.startswith("models/"):
+            cleaned_model = cleaned_model[len("models/") :]
+        if not cleaned_model or "/" in cleaned_model:
+            logger.warning(
+                "Unsupported Gemini embedding model '%s'; falling back to gemini-embedding-001",
+                model_name,
+            )
+            cleaned_model = "gemini-embedding-001"
+
+        self.api_key = api_key.strip()
+        self.model_name = cleaned_model
+        self.dimension = max(1, int(dimension))
+        # Gemini batchEmbedContents caps each request at 100 items
+        self.batch_size = min(max(1, int(batch_size)), 100)
+        self.timeout_seconds = timeout_seconds
+        self.endpoint = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/{self.model_name}:batchEmbedContents"
+        )
+
+    def _request_embeddings(self, texts: List[str], task_type: str) -> List[List[float]]:
+        headers = {
+            "x-goog-api-key": self.api_key,
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "requests": [
+                {
+                    "model": f"models/{self.model_name}",
+                    "content": {"parts": [{"text": text}]},
+                    "taskType": task_type,
+                    "outputDimensionality": self.dimension,
+                }
+                for text in texts
+            ]
+        }
+        last_exc: Exception | None = None
+        for attempt in range(3):
+            try:
+                with httpx.Client(timeout=self.timeout_seconds) as client:
+                    resp = client.post(self.endpoint, headers=headers, json=payload)
+                if resp.status_code in (400, 401, 403, 404):
+                    raise RuntimeError(
+                        f"Gemini embedding API rejected request ({resp.status_code}): {resp.text[:300]}"
+                    )
+                resp.raise_for_status()
+                data = resp.json()
+                raw_items = data.get("embeddings", [])
+                if len(raw_items) != len(texts):
+                    raise RuntimeError(
+                        f"Gemini embedding API returned {len(raw_items)} vectors for {len(texts)} inputs"
+                    )
+                vectors = [_l2_normalize([float(x) for x in item["values"]]) for item in raw_items]
+                if vectors:
+                    self.dimension = len(vectors[0])
+                return vectors
+            except RuntimeError as exc:
+                # Fail fast on non-retryable 4xx / shape errors
+                if "rejected request" in str(exc) or "returned" in str(exc):
+                    raise
+                last_exc = exc
+            except Exception as exc:
+                last_exc = exc
+            if attempt < 2:
+                time.sleep(0.8 * (attempt + 1))
+        raise RuntimeError(f"Gemini embedding API failed: {last_exc}")
+
+    def embed_documents(self, texts: List[str]) -> List[List[float]]:
+        if not texts:
+            return []
+        cache_model = f"gemini:{self.model_name}:doc:{self.dimension}"
+        results: List[List[float] | None] = [None] * len(texts)
+        missing_indices: List[int] = []
+        missing_texts: List[str] = []
+
+        for idx, text in enumerate(texts):
+            cached = _SHARED_CACHE.get(cache_model, text)
+            if cached is not None:
+                results[idx] = cached
+            else:
+                missing_indices.append(idx)
+                missing_texts.append(text)
+
+        for start in range(0, len(missing_texts), self.batch_size):
+            batch_idx = missing_indices[start : start + self.batch_size]
+            batch_txt = missing_texts[start : start + self.batch_size]
+            encoded = self._request_embeddings(batch_txt, task_type="RETRIEVAL_DOCUMENT")
+            for idx, text, vec in zip(batch_idx, batch_txt, encoded):
+                _SHARED_CACHE.put(cache_model, text, vec)
+                results[idx] = vec
+
+        return [vec for vec in results if vec is not None]
+
+    def embed_query(self, query: str) -> List[float]:
+        return self._request_embeddings([query], task_type="RETRIEVAL_QUERY")[0]
+
+
 def get_embedding_provider() -> EmbeddingProvider:
     """Construct the configured embedding provider from settings."""
     settings = get_settings()
     provider = settings.embedding_provider.strip().lower()
+    if provider == "gemini_api":
+        return GeminiApiEmbedder(
+            api_key=settings.gemini_api_key,
+            model_name=settings.embedding_model,
+            dimension=settings.embedding_dimension,
+            batch_size=settings.embedding_batch_size,
+        )
     if provider == "huggingface_api":
         return HuggingFaceApiEmbedder(
             api_token=settings.hf_api_token,

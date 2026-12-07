@@ -303,3 +303,59 @@ def test_huggingface_api_embedder_and_lightweight_reranker(monkeypatch: pytest.M
     q_vec = embedder.embed_query("what is rag?")
     assert abs(q_vec[0] - 0.6) < 1e-6
     assert "Represent this sentence for searching relevant passages:" in captured[-1]["json"]["inputs"]
+
+
+def test_gemini_api_embedder(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+    from app.ingestion.embeddings import GeminiApiEmbedder, get_embedding_provider
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "embedding_provider", "gemini_api")
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    with pytest.raises(ValidationError) as exc_gem:
+        get_embedding_provider()
+    assert "GEMINI_API_KEY" in exc_gem.value.message
+
+    captured: list[dict] = []
+
+    class _MockResp:
+        def __init__(self, status_code: int, data, text: str = ""):
+            self.status_code = status_code
+            self._data = data
+            self.text = text
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                raise httpx.HTTPStatusError("err", request=None, response=self)
+
+        def json(self):
+            return self._data
+
+    def _fake_post(self, url, headers=None, json=None):
+        captured.append({"url": url, "headers": headers, "json": json})
+        reqs = json["requests"]
+        return _MockResp(
+            200,
+            {"embeddings": [{"values": [3.0, 4.0]} for _ in reqs]},
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", _fake_post)
+    monkeypatch.setattr(settings, "gemini_api_key", "gem_test_key")
+    monkeypatch.setattr(settings, "embedding_model", "BAAI/bge-small-en-v1.5")
+    monkeypatch.setattr(settings, "embedding_dimension", 384)
+
+    embedder = get_embedding_provider()
+    assert isinstance(embedder, GeminiApiEmbedder)
+    assert embedder.model_name == "gemini-embedding-001"
+    assert embedder.dimension == 384
+
+    doc_vecs = embedder.embed_documents(["gemini doc one", "gemini doc two"])
+    assert len(doc_vecs) == 2
+    assert abs(doc_vecs[0][0] - 0.6) < 1e-6 and abs(doc_vecs[0][1] - 0.8) < 1e-6
+    assert captured[-1]["headers"]["x-goog-api-key"] == "gem_test_key"
+    assert captured[-1]["json"]["requests"][0]["taskType"] == "RETRIEVAL_DOCUMENT"
+    assert captured[-1]["json"]["requests"][0]["outputDimensionality"] == 384
+
+    q_vec = embedder.embed_query("what does gemini embed?")
+    assert abs(q_vec[0] - 0.6) < 1e-6
+    assert captured[-1]["json"]["requests"][0]["taskType"] == "RETRIEVAL_QUERY"
