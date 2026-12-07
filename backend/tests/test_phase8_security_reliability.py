@@ -359,3 +359,79 @@ def test_gemini_api_embedder(monkeypatch: pytest.MonkeyPatch) -> None:
     q_vec = embedder.embed_query("what does gemini embed?")
     assert abs(q_vec[0] - 0.6) < 1e-6
     assert captured[-1]["json"]["requests"][0]["taskType"] == "RETRIEVAL_QUERY"
+
+
+def test_gemini_llm_provider_and_openai_error_label(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+    from app.agents.llm import GeminiLLMProvider, OpenAICompatibleLLMProvider, get_llm_provider
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_provider", "gemini")
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    with pytest.raises(ValidationError) as exc_gem:
+        get_llm_provider()
+    assert "GEMINI_API_KEY" in exc_gem.value.message
+
+    class _MockGenerateResp:
+        status_code = 200
+        text = ""
+
+        def json(self):
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {"thought": True, "text": "internal thought"},
+                                {"text": "Answer [1]."},
+                            ]
+                        }
+                    }
+                ]
+            }
+
+    class _MockStreamResp:
+        status_code = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def iter_lines(self):
+            yield 'data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"think"}]}}]}'
+            yield 'data: {"candidates":[{"content":{"parts":[{"text":"Hello "}]}}]}'
+            yield 'data: {"candidates":[{"content":{"parts":[{"text":"world [1]."}]}}]}'
+
+    captured_calls: list[dict] = []
+
+    def _fake_post(self, url, headers=None, json=None):
+        captured_calls.append({"url": url, "headers": headers, "json": json})
+        return _MockGenerateResp()
+
+    def _fake_stream(self, method, url, headers=None, json=None):
+        captured_calls.append({"method": method, "url": url, "headers": headers, "json": json})
+        return _MockStreamResp()
+
+    monkeypatch.setattr(httpx.Client, "post", _fake_post)
+    monkeypatch.setattr(httpx.Client, "stream", _fake_stream)
+    monkeypatch.setattr(settings, "gemini_api_key", " gem_llm_key ")
+    monkeypatch.setattr(settings, "gemini_model", "gemini-2.5-flash")
+
+    provider = get_llm_provider()
+    assert isinstance(provider, GeminiLLMProvider)
+    assert provider.generate("sys", "user prompt") == "Answer [1]."
+    assert captured_calls[0]["headers"]["x-goog-api-key"] == "gem_llm_key"
+
+    streamed = "".join(provider.stream("sys", "user prompt"))
+    assert streamed == "Hello world [1]."
+
+    oai = OpenAICompatibleLLMProvider(
+        api_key=" test_key ",
+        base_url=" https://example.com/v1 ",
+        model_name=" test-model ",
+    )
+    err = oai._translate_error(RuntimeError("Connection error."))
+    assert "OpenAI-compatible API error" in err.message
+    assert "Groq" not in err.message

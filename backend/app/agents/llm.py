@@ -4,6 +4,8 @@ import json
 import re
 from typing import Any, Dict, Iterator, List, Optional, Protocol
 
+import httpx
+
 from app.config import get_settings
 from app.core.exceptions import ValidationError
 
@@ -66,20 +68,22 @@ class GroqLLMProvider:
         max_tokens: int = 1500,
         timeout_seconds: int = 45,
     ) -> None:
-        if not api_key:
+        if not api_key or not api_key.strip():
             raise ValidationError(
                 "GROQ_API_KEY is not configured. Set GROQ_API_KEY in .env or switch LLM_PROVIDER."
             )
         from groq import Groq
 
         self.provider_name = "groq"
-        self.model_name = model_name
+        self.model_name = model_name.strip()
         self.default_temperature = temperature
         self.default_max_tokens = max_tokens
-        self.client = Groq(api_key=api_key, timeout=timeout_seconds)
+        self.client = Groq(api_key=api_key.strip(), timeout=timeout_seconds)
 
     def _translate_groq_error(self, exc: Exception) -> ValidationError:
         msg = str(exc)
+        cause = getattr(exc, "__cause__", None)
+        detail = f"{msg} ({cause})" if cause else msg
         if "model_not_found" in msg or "does not exist" in msg:
             available = ""
             try:
@@ -91,7 +95,7 @@ class GroqLLMProvider:
             return ValidationError(
                 f"Configured GROQ_MODEL '{self.model_name}' is unavailable on your Groq account.{available}"
             )
-        return ValidationError(f"Groq API error: {msg}")
+        return ValidationError(f"Groq API error: {detail}")
 
     def generate(
         self,
@@ -156,32 +160,31 @@ class OpenAICompatibleLLMProvider:
         max_tokens: int = 1500,
         timeout_seconds: int = 45,
     ) -> None:
-        if not api_key:
+        if not api_key or not api_key.strip():
             raise ValidationError(
                 "OPENAI_API_KEY is not configured. Set OPENAI_API_KEY in .env or switch LLM_PROVIDER."
             )
         from openai import OpenAI
 
         self.provider_name = "openai_compatible"
-        self.model_name = model_name
+        self.model_name = model_name.strip()
         self.default_temperature = temperature
         self.default_max_tokens = max_tokens
-        self.client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout_seconds)
+        self.client = OpenAI(
+            api_key=api_key.strip(),
+            base_url=base_url.strip(),
+            timeout=timeout_seconds,
+        )
 
-    def _translate_groq_error(self, exc: Exception) -> ValidationError:
+    def _translate_error(self, exc: Exception) -> ValidationError:
         msg = str(exc)
+        cause = getattr(exc, "__cause__", None)
+        detail = f"{msg} ({cause})" if cause else msg
         if "model_not_found" in msg or "does not exist" in msg:
-            available = ""
-            try:
-                models = [m.id for m in self.client.models.list().data[:8]]
-                if models:
-                    available = f" Available models: {', '.join(models)}."
-            except Exception:
-                pass
             return ValidationError(
-                f"Configured GROQ_MODEL '{self.model_name}' is unavailable on your Groq account.{available}"
+                f"Configured OPENAI_MODEL '{self.model_name}' is unavailable on the configured endpoint."
             )
-        return ValidationError(f"Groq API error: {msg}")
+        return ValidationError(f"OpenAI-compatible API error: {detail}")
 
     def generate(
         self,
@@ -232,6 +235,130 @@ class OpenAICompatibleLLMProvider:
                     yield delta
         except Exception as exc:
             raise self._translate_groq_error(exc) from exc
+
+
+class GeminiLLMProvider:
+    """Direct REST Google Gemini LLM provider using httpx (zero SDK connection-pool issues)."""
+
+    def __init__(
+        self,
+        api_key: str,
+        model_name: str = "gemini-2.5-flash",
+        temperature: float = 0.1,
+        max_tokens: int = 1500,
+        timeout_seconds: int = 45,
+    ) -> None:
+        if not api_key or not api_key.strip():
+            raise ValidationError(
+                "GEMINI_API_KEY is required when LLM_PROVIDER=gemini."
+            )
+        cleaned_model = model_name.strip()
+        if cleaned_model.startswith("models/"):
+            cleaned_model = cleaned_model[len("models/") :]
+
+        self.provider_name = "gemini"
+        self.api_key = api_key.strip()
+        self.model_name = cleaned_model or "gemini-2.5-flash"
+        self.default_temperature = temperature
+        self.default_max_tokens = max_tokens
+        self.timeout_seconds = timeout_seconds
+        base = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model_name}"
+        self.generate_endpoint = f"{base}:generateContent"
+        self.stream_endpoint = f"{base}:streamGenerateContent?alt=sse"
+
+    def _build_payload(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: Optional[float],
+        max_tokens: Optional[int],
+    ) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": {
+                "temperature": self.default_temperature if temperature is None else temperature,
+                "maxOutputTokens": self.default_max_tokens if max_tokens is None else max_tokens,
+            },
+        }
+        if system_prompt and system_prompt.strip():
+            payload["system_instruction"] = {"parts": [{"text": system_prompt}]}
+        return payload
+
+    @staticmethod
+    def _extract_text(data: Dict[str, Any]) -> str:
+        candidates = data.get("candidates") or []
+        if not candidates:
+            return ""
+        parts = candidates[0].get("content", {}).get("parts") or []
+        chunks = [
+            str(part.get("text", ""))
+            for part in parts
+            if part.get("text") and not part.get("thought")
+        ]
+        return "".join(chunks)
+
+    def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> str:
+        headers = {
+            "x-goog-api-key": self.api_key,
+            "Content-Type": "application/json",
+        }
+        payload = self._build_payload(system_prompt, user_prompt, temperature, max_tokens)
+        try:
+            with httpx.Client(timeout=self.timeout_seconds) as client:
+                resp = client.post(self.generate_endpoint, headers=headers, json=payload)
+            if resp.status_code >= 400:
+                raise ValidationError(
+                    f"Gemini API error ({resp.status_code}): {resp.text[:300]}"
+                )
+            return self._extract_text(resp.json()).strip()
+        except ValidationError:
+            raise
+        except Exception as exc:
+            raise ValidationError(f"Gemini API connection error: {exc}") from exc
+
+    def generate_json(self, system_prompt: str, user_prompt: str) -> Dict[str, Any]:
+        raw = self.generate(system_prompt=system_prompt, user_prompt=user_prompt, temperature=0.0, max_tokens=1024)
+        return extract_json_object(raw)
+
+    def stream(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> Iterator[str]:
+        headers = {
+            "x-goog-api-key": self.api_key,
+            "Content-Type": "application/json",
+        }
+        payload = self._build_payload(system_prompt, user_prompt, temperature, max_tokens)
+        try:
+            with httpx.Client(timeout=self.timeout_seconds) as client:
+                with client.stream("POST", self.stream_endpoint, headers=headers, json=payload) as resp:
+                    if resp.status_code >= 400:
+                        body = resp.read().decode("utf-8", errors="replace")
+                        raise ValidationError(
+                            f"Gemini API error ({resp.status_code}): {body[:300]}"
+                        )
+                    for line in resp.iter_lines():
+                        if not line or not line.startswith("data:"):
+                            continue
+                        raw_json = line[len("data:") :].strip()
+                        if not raw_json or raw_json == "[DONE]":
+                            continue
+                        text = self._extract_text(json.loads(raw_json))
+                        if text:
+                            yield text
+        except ValidationError:
+            raise
+        except Exception as exc:
+            raise ValidationError(f"Gemini API connection error: {exc}") from exc
 
 
 class MockLLMProvider:
@@ -447,6 +574,14 @@ def get_llm_provider() -> LLMProvider:
     """Instantiate the configured LLM provider from environment settings."""
     settings = get_settings()
     provider = settings.llm_provider.strip().lower()
+    if provider == "gemini":
+        return GeminiLLMProvider(
+            api_key=settings.gemini_api_key,
+            model_name=settings.gemini_model,
+            temperature=settings.llm_temperature,
+            max_tokens=settings.llm_max_tokens,
+            timeout_seconds=settings.llm_timeout_seconds,
+        )
     if provider == "groq":
         return GroqLLMProvider(
             api_key=settings.groq_api_key,
