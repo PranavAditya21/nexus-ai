@@ -243,7 +243,7 @@ class GeminiLLMProvider:
     def __init__(
         self,
         api_key: str,
-        model_name: str = "gemini-2.5-flash",
+        model_name: str = "gemini-3.5-flash-lite",
         temperature: float = 0.1,
         max_tokens: int = 1500,
         timeout_seconds: int = 45,
@@ -258,7 +258,7 @@ class GeminiLLMProvider:
 
         self.provider_name = "gemini"
         self.api_key = api_key.strip()
-        self.model_name = cleaned_model or "gemini-2.5-flash"
+        self.model_name = cleaned_model or "gemini-3.5-flash-lite"
         self.default_temperature = temperature
         self.default_max_tokens = max_tokens
         self.timeout_seconds = timeout_seconds
