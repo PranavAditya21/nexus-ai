@@ -205,9 +205,9 @@ export function ChatPage() {
   const conversations = convsQuery.data?.items ?? [];
 
   return (
-    <div className="flex h-full overflow-hidden">
+    <div className="flex h-full overflow-hidden gap-3 p-3">
       {/* Conversation History Sidebar */}
-      <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+      <aside className="hidden md:flex w-64 shrink-0 flex-col glass-surface rounded-2xl p-3">
         <Button
           onClick={() => {
             setConversationId(null);
@@ -226,10 +226,10 @@ export function ChatPage() {
           {conversations.map((conv) => (
             <div
               key={conv.id}
-              className={`group flex items-center justify-between rounded-lg px-2.5 py-2 text-xs ${
+              className={`group flex items-center justify-between rounded-xl px-2.5 py-2 text-xs transition-colors ${
                 conv.id === conversationId
-                  ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
-                  : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300"
+                  ? "bg-gradient-to-r from-cyan-500/20 to-indigo-500/20 text-cyan-800 dark:text-cyan-200 border border-cyan-500/35"
+                  : "hover:bg-white/55 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 border border-transparent"
               }`}
             >
               <button
@@ -244,7 +244,7 @@ export function ChatPage() {
               <button
                 title="Delete conversation"
                 onClick={() => deleteConvMutation.mutate(conv.id)}
-                className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -254,9 +254,9 @@ export function ChatPage() {
       </aside>
 
       {/* Main Chat Pane */}
-      <section className="flex flex-1 flex-col min-w-0 bg-slate-50 dark:bg-slate-950">
+      <section className="flex flex-1 flex-col min-w-0 glass-surface rounded-2xl overflow-hidden">
         {/* Top Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 dark:border-white/10 bg-white/35 dark:bg-white/5 px-4 py-3">
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold">
               {activeWorkspace ? activeWorkspace.name : "Select a workspace"}
@@ -292,7 +292,7 @@ export function ChatPage() {
         </div>
 
         {showControls && (
-          <div className="border-b border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/70 px-4 py-3 text-xs space-y-3">
+          <div className="border-b border-slate-200/70 dark:border-white/10 bg-white/30 dark:bg-white/5 px-4 py-3 text-xs space-y-3">
             <div className="flex flex-wrap items-center gap-6">
               <div className="flex items-center gap-2">
                 <span className="font-semibold">Mode:</span>
@@ -300,10 +300,10 @@ export function ChatPage() {
                   <button
                     key={m}
                     onClick={() => setResearchMode(m)}
-                    className={`rounded-md px-2.5 py-1 capitalize cursor-pointer ${
+                    className={`rounded-xl px-3 py-1 capitalize cursor-pointer transition-all ${
                       researchMode === m
-                        ? "bg-indigo-600 text-white"
-                        : "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                        ? "bg-gradient-to-r from-cyan-500 to-indigo-500 text-white shadow-sm"
+                        : "glass-pill text-slate-700 dark:text-slate-200"
                     }`}
                   >
                     {m}
@@ -321,7 +321,7 @@ export function ChatPage() {
                   max={40}
                   value={topK}
                   onChange={(e) => setTopK(Number(e.target.value) || 15)}
-                  className="w-16 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1"
+                  className="glass-input w-16 rounded-lg px-2 py-1"
                 />
               </div>
             </div>
@@ -331,10 +331,10 @@ export function ChatPage() {
                 <span className="font-semibold">Document Scope:</span>
                 <button
                   onClick={() => setSelectedDocIds([])}
-                  className={`rounded px-2 py-0.5 cursor-pointer ${
+                  className={`rounded-lg px-2.5 py-1 cursor-pointer ${
                     selectedDocIds.length === 0
-                      ? "bg-indigo-600 text-white"
-                      : "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                      ? "bg-gradient-to-r from-cyan-500 to-indigo-500 text-white"
+                      : "glass-pill"
                   }`}
                 >
                   All ({completedDocs.length})
@@ -349,10 +349,10 @@ export function ChatPage() {
                           selected ? prev.filter((id) => id !== doc.id) : [...prev, doc.id]
                         )
                       }
-                      className={`rounded px-2 py-0.5 cursor-pointer ${
+                      className={`rounded-lg px-2.5 py-1 cursor-pointer ${
                         selected
-                          ? "bg-indigo-600 text-white"
-                          : "bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                          ? "bg-gradient-to-r from-cyan-500 to-indigo-500 text-white"
+                          : "glass-pill"
                       }`}
                     >
                       {doc.original_filename}
@@ -365,24 +365,28 @@ export function ChatPage() {
         )}
 
         {/* Message List */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
           {messages.length === 0 && !isStreaming && (
             <div className="mx-auto max-w-2xl py-10 text-center space-y-4">
-              <h2 className="text-xl font-bold tracking-tight">Enterprise Agentic Research</h2>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+              <div className="inline-flex items-center gap-2 glass-pill rounded-full px-3.5 py-1 text-xs font-medium text-cyan-700 dark:text-cyan-200">
+                <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" />
+                Zero-Hallucination Grounded Synthesis
+              </div>
+              <h2 className="text-2xl font-bold tracking-tight">Enterprise Agentic Research</h2>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
                 Ask questions grounded in your uploaded PDFs. Every factual claim is checked and linked to verifiable page citations.
               </p>
 
               {(suggestionsQuery.data?.questions ?? []).length > 0 && (
-                <div className="grid gap-2 pt-4 text-left">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <div className="grid gap-2.5 pt-4 text-left">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Suggested from workspace documents
                   </p>
                   {suggestionsQuery.data!.questions.map((q) => (
                     <button
                       key={q}
                       onClick={() => void sendQuery(q)}
-                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 text-sm hover:border-indigo-400 text-left transition-colors cursor-pointer"
+                      className="glass-pill rounded-2xl p-3.5 text-sm hover:border-cyan-400/60 hover:bg-white/75 dark:hover:bg-white/14 text-left transition-all cursor-pointer"
                     >
                       {q}
                     </button>
@@ -400,11 +404,11 @@ export function ChatPage() {
               }`}
             >
               {msg.role === "user" ? (
-                <div className="max-w-xl rounded-2xl bg-indigo-600 px-4 py-2.5 text-sm text-white shadow-xs">
+                <div className="max-w-xl rounded-2xl rounded-tr-sm bg-gradient-to-r from-cyan-500 via-indigo-500 to-violet-500 px-4 py-2.5 text-sm text-white shadow-[0_8px_22px_-6px_rgba(99,102,241,0.55)] border border-white/25">
                   {msg.content}
                 </div>
               ) : (
-                <div className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xs space-y-3">
+                <div className="glass-surface-strong w-full rounded-2xl p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       {msg.is_unsupported ? (
@@ -419,7 +423,9 @@ export function ChatPage() {
                         </Badge>
                       )}
                       {msg.latency_ms !== null && (
-                        <span className="text-[11px] text-slate-400">{msg.latency_ms} ms</span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          {msg.latency_ms} ms
+                        </span>
                       )}
                     </div>
 
@@ -427,7 +433,7 @@ export function ChatPage() {
                       <button
                         title="Copy answer"
                         onClick={() => handleCopy(msg)}
-                        className="rounded p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        className="rounded-lg p-1.5 text-slate-500 hover:bg-white/60 dark:hover:bg-white/10 cursor-pointer"
                       >
                         {copiedId === msg.id ? (
                           <Check className="h-3.5 w-3.5 text-emerald-500" />
@@ -439,7 +445,7 @@ export function ChatPage() {
                         <button
                           title="Retry response"
                           onClick={() => void sendQuery(messages[idx - 1].content)}
-                          className="rounded p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                          className="rounded-lg p-1.5 text-slate-500 hover:bg-white/60 dark:hover:bg-white/10 cursor-pointer"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                         </button>
@@ -447,10 +453,10 @@ export function ChatPage() {
                       <button
                         title="Helpful"
                         onClick={() => void handleFeedback(msg.id, 1)}
-                        className={`rounded p-1 cursor-pointer ${
+                        className={`rounded-lg p-1.5 cursor-pointer ${
                           feedbackGiven[msg.id] === 1
-                            ? "text-emerald-600"
-                            : "text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            ? "text-emerald-500"
+                            : "text-slate-500 hover:bg-white/60 dark:hover:bg-white/10"
                         }`}
                       >
                         <ThumbsUp className="h-3.5 w-3.5" />
@@ -458,10 +464,10 @@ export function ChatPage() {
                       <button
                         title="Not helpful"
                         onClick={() => void handleFeedback(msg.id, -1)}
-                        className={`rounded p-1 cursor-pointer ${
+                        className={`rounded-lg p-1.5 cursor-pointer ${
                           feedbackGiven[msg.id] === -1
-                            ? "text-rose-600"
-                            : "text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            ? "text-rose-500"
+                            : "text-slate-500 hover:bg-white/60 dark:hover:bg-white/10"
                         }`}
                       >
                         <ThumbsDown className="h-3.5 w-3.5" />
@@ -479,7 +485,7 @@ export function ChatPage() {
                   />
 
                   {msg.citations.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex flex-wrap gap-1.5 pt-3 border-t border-slate-200/70 dark:border-white/10">
                       {msg.citations.map((cit) => (
                         <button
                           key={`${msg.id}-${cit.citation_index}`}
@@ -487,9 +493,9 @@ export function ChatPage() {
                             setActiveCitations(msg.citations);
                             setViewerCitation(cit);
                           }}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-[11px] hover:border-indigo-400 cursor-pointer"
+                          className="glass-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium hover:border-cyan-400/60 cursor-pointer transition-all"
                         >
-                          <FileText className="h-3 w-3 text-indigo-600" />
+                          <FileText className="h-3 w-3 text-cyan-500" />
                           [{cit.citation_index}] {cit.original_filename} · p.{cit.page_number}
                         </button>
                       ))}
@@ -501,9 +507,9 @@ export function ChatPage() {
           ))}
 
           {isStreaming && (
-            <div className="mx-auto max-w-3xl rounded-2xl border border-indigo-200 dark:border-indigo-900 bg-white dark:bg-slate-900 p-5 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-medium text-indigo-600">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-indigo-600" />
+            <div className="glass-surface-strong mx-auto max-w-3xl rounded-2xl border border-cyan-400/40 p-5 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-medium text-cyan-600 dark:text-cyan-300">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
                 Stage: {streamStage || "processing"}
               </div>
               {streamingText && (
@@ -515,7 +521,7 @@ export function ChatPage() {
           )}
 
           {chatError && (
-            <div className="mx-auto max-w-3xl rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/60 p-3 text-sm text-rose-700 dark:text-rose-300">
+            <div className="mx-auto max-w-3xl rounded-2xl border border-rose-400/40 bg-rose-500/15 backdrop-blur-md p-3.5 text-sm text-rose-700 dark:text-rose-200">
               {chatError}
             </div>
           )}
@@ -528,9 +534,9 @@ export function ChatPage() {
             e.preventDefault();
             void sendQuery(question);
           }}
-          className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
+          className="border-t border-slate-200/70 dark:border-white/10 bg-white/35 dark:bg-white/5 p-3.5 sm:p-4"
         >
-          <div className="mx-auto flex max-w-3xl items-center gap-2">
+          <div className="mx-auto flex max-w-3xl items-center gap-2.5">
             <input
               type="text"
               value={question}
@@ -541,7 +547,7 @@ export function ChatPage() {
                   ? "Ask a research question across your documents..."
                   : "Create or select a workspace first..."
               }
-              className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="glass-input flex-1 rounded-2xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
             />
             {isStreaming ? (
               <Button type="button" variant="danger" onClick={handleStop}>
@@ -560,10 +566,10 @@ export function ChatPage() {
 
       {/* Right Source Panel */}
       {showSources && (
-        <aside className="hidden xl:flex w-80 shrink-0 flex-col border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 overflow-y-auto">
+        <aside className="hidden xl:flex w-80 shrink-0 flex-col glass-surface rounded-2xl p-4 overflow-y-auto">
           <h3 className="text-sm font-semibold mb-3">Evidence & Page Citations</h3>
           {activeCitations.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
               Verified source passages will appear here when you ask a research question.
             </p>
           ) : (
@@ -572,10 +578,10 @@ export function ChatPage() {
                 <button
                   key={`${cit.chunk_id}-${cit.citation_index}`}
                   onClick={() => setViewerCitation(cit)}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-800 p-3 text-left hover:border-indigo-400 transition-colors space-y-1.5 cursor-pointer"
+                  className="glass-pill w-full rounded-2xl p-3.5 text-left hover:border-cyan-400/60 transition-all space-y-1.5 cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-indigo-600">
+                    <span className="text-xs font-semibold text-cyan-700 dark:text-cyan-300">
                       [{cit.citation_index}] Page {cit.page_number}
                     </span>
                     <Badge tone={cit.verified ? "completed" : "neutral"}>
@@ -586,7 +592,7 @@ export function ChatPage() {
                   <p className="line-clamp-4 text-xs text-slate-600 dark:text-slate-300">
                     "{cit.quoted_text}"
                   </p>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Relevance score: {cit.relevance_score.toFixed(3)} · Click to inspect PDF
                   </p>
                 </button>

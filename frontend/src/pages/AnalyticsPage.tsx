@@ -61,36 +61,38 @@ export function AnalyticsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <div>
+    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+      <Card className="p-6">
         <h1 className="text-2xl font-bold tracking-tight">System & Retrieval Analytics</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
           Live measurements computed directly from PostgreSQL/SQLite retrieval logs, citations, and evaluation runs.
         </p>
-      </div>
+      </Card>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map(({ label, value, icon: Icon }) => (
-          <Card key={label} className="p-4 flex items-center justify-between">
+          <Card key={label} className="p-4 flex items-center justify-between hover:translate-y-[-2px]">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 {label}
               </p>
-              <p className="mt-1 text-xl font-bold">{value}</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">{value}</p>
             </div>
-            <Icon className="h-5 w-5 text-indigo-600" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400/20 to-indigo-500/20 border border-white/25 text-cyan-600 dark:text-cyan-300">
+              <Icon className="h-5 w-5" />
+            </div>
           </Card>
         ))}
       </div>
 
       <Card className="overflow-hidden">
-        <div className="border-b border-slate-200 dark:border-slate-800 px-5 py-3.5">
+        <div className="border-b border-slate-200/70 dark:border-white/10 px-5 py-3.5">
           <h2 className="text-base font-semibold">Recent Retrieval Telemetry ({r?.total_queries ?? 0} total)</h2>
         </div>
         {r && r.recent_queries.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs uppercase text-slate-500">
+              <thead className="bg-white/40 dark:bg-white/5 text-xs uppercase text-slate-500 dark:text-slate-400">
                 <tr>
                   <th className="px-4 py-2.5">Query</th>
                   <th className="px-4 py-2.5">Evidence Count</th>
@@ -98,13 +100,13 @@ export function AnalyticsPage() {
                   <th className="px-4 py-2.5">Rerank (ms)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-200/60 dark:divide-white/10">
                 {r.recent_queries.map((q) => (
-                  <tr key={q.request_id}>
+                  <tr key={q.request_id} className="hover:bg-white/45 dark:hover:bg-white/5 transition-colors">
                     <td className="px-4 py-2.5 max-w-md truncate">{q.query}</td>
-                    <td className="px-4 py-2.5">{q.evidence_count}</td>
-                    <td className="px-4 py-2.5">{q.retrieval_latency_ms}</td>
-                    <td className="px-4 py-2.5">{q.rerank_latency_ms}</td>
+                    <td className="px-4 py-2.5 tabular-nums">{q.evidence_count}</td>
+                    <td className="px-4 py-2.5 tabular-nums">{q.retrieval_latency_ms}</td>
+                    <td className="px-4 py-2.5 tabular-nums">{q.rerank_latency_ms}</td>
                   </tr>
                 ))}
               </tbody>
@@ -118,24 +120,24 @@ export function AnalyticsPage() {
       </Card>
 
       <Card className="overflow-hidden">
-        <div className="border-b border-slate-200 dark:border-slate-800 px-5 py-3.5">
+        <div className="border-b border-slate-200/70 dark:border-white/10 px-5 py-3.5">
           <h2 className="text-base font-semibold">Evaluation Benchmark Runs ({evalRuns.length})</h2>
         </div>
         {evalRuns.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs uppercase text-slate-500">
+              <thead className="bg-white/40 dark:bg-white/5 text-xs uppercase text-slate-500 dark:text-slate-400">
                 <tr>
                   <th className="px-4 py-2.5">Configuration</th>
                   <th className="px-4 py-2.5">Dataset Size</th>
                   <th className="px-4 py-2.5">Metrics</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-200/60 dark:divide-white/10">
                 {evalRuns.map((run) => (
-                  <tr key={run.id}>
+                  <tr key={run.id} className="hover:bg-white/45 dark:hover:bg-white/5 transition-colors">
                     <td className="px-4 py-2.5 font-medium">{run.config_name}</td>
-                    <td className="px-4 py-2.5">{run.dataset_size}</td>
+                    <td className="px-4 py-2.5 tabular-nums">{run.dataset_size}</td>
                     <td className="px-4 py-2.5 font-mono text-xs">{JSON.stringify(run.metrics)}</td>
                   </tr>
                 ))}

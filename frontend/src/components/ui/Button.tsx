@@ -14,16 +14,19 @@ export function Button({
   ...props
 }: ButtonProps) {
   const base =
-    "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/50 disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
+    "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-cyan-400/50 disabled:opacity-50 disabled:pointer-events-none active:scale-[0.98] cursor-pointer";
   const variants = {
-    primary: "bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm",
+    primary:
+      "bg-gradient-to-r from-cyan-500 via-indigo-500 to-violet-500 text-white shadow-[0_6px_20px_-4px_rgba(99,102,241,0.5)] hover:brightness-110 border border-white/25",
     secondary:
-      "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800",
-    ghost: "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800",
-    danger: "bg-rose-600 text-white hover:bg-rose-700",
+      "glass-pill text-slate-800 dark:text-slate-100 hover:bg-white/80 dark:hover:bg-white/14",
+    ghost:
+      "text-slate-600 dark:text-slate-300 hover:bg-white/55 dark:hover:bg-white/10",
+    danger:
+      "bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-[0_6px_18px_-4px_rgba(244,63,94,0.45)] hover:brightness-110 border border-white/20",
   };
   const sizes = {
-    sm: "text-xs px-2.5 py-1.5",
+    sm: "text-xs px-3 py-1.5",
     md: "text-sm px-4 py-2",
   };
 

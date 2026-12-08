@@ -116,21 +116,21 @@ export function LibraryPage() {
   const documents = docsQuery.data?.items ?? [];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+      <Card className="p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Workspaces & Document Library</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
             Organize isolated knowledge bases, upload PDFs, and track real ingestion stages.
           </p>
         </div>
-      </div>
+      </Card>
 
       {/* Workspace creation & management */}
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="p-5 space-y-4">
           <h2 className="flex items-center gap-2 text-base font-semibold">
-            <FolderPlus className="h-4 w-4 text-indigo-600" />
+            <FolderPlus className="h-4 w-4 text-cyan-500" />
             Create Workspace
           </h2>
           <form
@@ -146,32 +146,32 @@ export function LibraryPage() {
               placeholder="Workspace name (e.g., RAG Papers)"
               value={newWsName}
               onChange={(e) => setNewWsName(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+              className="glass-input w-full rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
             />
             <input
               type="text"
               placeholder="Short description (optional)"
               value={newWsDesc}
               onChange={(e) => setNewWsDesc(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+              className="glass-input w-full rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-400/50"
             />
             <Button type="submit" className="w-full" disabled={createWsMutation.isPending}>
               {createWsMutation.isPending ? "Creating..." : "Create Workspace"}
             </Button>
           </form>
 
-          <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <div className="space-y-2 pt-3 border-t border-slate-200/70 dark:border-white/10">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Your Workspaces
             </p>
             <div className="space-y-1.5 max-h-52 overflow-y-auto">
               {workspaces.map((ws) => (
                 <div
                   key={ws.id}
-                  className={`flex items-center justify-between rounded-lg px-2.5 py-2 text-sm ${
+                  className={`flex items-center justify-between rounded-xl px-3 py-2 text-sm transition-colors ${
                     ws.id === activeWorkspaceId
-                      ? "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300"
-                      : "hover:bg-slate-100 dark:hover:bg-slate-800"
+                      ? "bg-gradient-to-r from-cyan-500/20 to-indigo-500/20 text-cyan-800 dark:text-cyan-200 border border-cyan-500/35"
+                      : "hover:bg-white/50 dark:hover:bg-white/10 border border-transparent"
                   }`}
                 >
                   {renamingId === ws.id ? (
@@ -246,15 +246,17 @@ export function LibraryPage() {
                 setDragActive(false);
                 handleFiles(e.dataTransfer.files);
               }}
-              className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 text-center transition-colors ${
+              className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition-all duration-200 ${
                 dragActive
-                  ? "border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/30"
-                  : "border-slate-300 dark:border-slate-700"
+                  ? "border-cyan-400 bg-cyan-500/10 shadow-[0_0_24px_rgba(34,211,238,0.2)]"
+                  : "border-slate-300/80 dark:border-white/20 bg-white/30 dark:bg-white/5"
               } ${!activeWorkspaceId ? "opacity-50 pointer-events-none" : ""}`}
             >
-              <UploadCloud className="h-8 w-8 text-indigo-600 mb-2" />
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-400/20 to-indigo-500/20 border border-white/25 mb-3">
+                <UploadCloud className="h-6 w-6 text-cyan-500" />
+              </div>
               <p className="text-sm font-medium">Drag and drop PDF files here</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
                 Supports research papers, technical manuals, and reports (.pdf)
               </p>
               <label className="mt-4">
@@ -265,21 +267,21 @@ export function LibraryPage() {
                   className="hidden"
                   onChange={(e) => handleFiles(e.target.files)}
                 />
-                <span className="inline-flex cursor-pointer items-center rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700">
+                <span className="inline-flex cursor-pointer items-center rounded-xl bg-gradient-to-r from-cyan-500 via-indigo-500 to-violet-500 px-4 py-2 text-xs font-medium text-white shadow-[0_6px_18px_-4px_rgba(99,102,241,0.5)] hover:brightness-110 transition-all">
                   {uploadMutation.isPending ? "Uploading..." : "Browse PDFs"}
                 </span>
               </label>
             </div>
 
             {uploadError && (
-              <div className="rounded-lg border border-rose-200 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/50 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+              <div className="rounded-xl border border-rose-400/40 bg-rose-500/15 backdrop-blur-md px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-200">
                 {uploadError}
               </div>
             )}
           </Card>
 
           <Card className="overflow-hidden">
-            <div className="border-b border-slate-200 dark:border-slate-800 px-5 py-3.5 flex items-center justify-between">
+            <div className="border-b border-slate-200/70 dark:border-white/10 px-5 py-3.5 flex items-center justify-between">
               <h2 className="text-base font-semibold">Indexed Documents ({documents.length})</h2>
             </div>
 
@@ -292,7 +294,7 @@ export function LibraryPage() {
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs uppercase text-slate-500">
+                  <thead className="bg-white/40 dark:bg-white/5 text-xs uppercase text-slate-500 dark:text-slate-400">
                     <tr>
                       <th className="px-4 py-3">Document</th>
                       <th className="px-4 py-3">Pages</th>
@@ -301,12 +303,12 @@ export function LibraryPage() {
                       <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y divide-slate-200/60 dark:divide-white/10">
                     {documents.map((doc) => (
-                      <tr key={doc.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                      <tr key={doc.id} className="hover:bg-white/45 dark:hover:bg-white/5 transition-colors">
                         <td className="px-4 py-3">
-                          <div className="flex items-center gap-2">
-                            <FileText className="h-4 w-4 text-indigo-500 shrink-0" />
+                          <div className="flex items-center gap-2.5">
+                            <FileText className="h-4 w-4 text-cyan-500 shrink-0" />
                             <div>
                               <p className="font-medium">{doc.original_filename}</p>
                               <p className="text-xs text-slate-400">
@@ -399,8 +401,8 @@ export function LibraryPage() {
 
       {/* Metadata modal */}
       {metaDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <Card className="w-full max-w-lg p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4">
+          <div className="glass-surface-strong w-full max-w-lg rounded-3xl p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-semibold">Document Metadata</h3>
               <Button variant="ghost" size="sm" onClick={() => setMetaDoc(null)}>
@@ -408,18 +410,18 @@ export function LibraryPage() {
               </Button>
             </div>
             <dl className="grid grid-cols-3 gap-2 text-sm">
-              <dt className="font-medium text-slate-500">Filename</dt>
+              <dt className="font-medium text-slate-500 dark:text-slate-400">Filename</dt>
               <dd className="col-span-2">{metaDoc.original_filename}</dd>
-              <dt className="font-medium text-slate-500">Title</dt>
+              <dt className="font-medium text-slate-500 dark:text-slate-400">Title</dt>
               <dd className="col-span-2">{metaDoc.title || "—"}</dd>
-              <dt className="font-medium text-slate-500">Author</dt>
+              <dt className="font-medium text-slate-500 dark:text-slate-400">Author</dt>
               <dd className="col-span-2">{metaDoc.author || "—"}</dd>
-              <dt className="font-medium text-slate-500">Embedding Model</dt>
+              <dt className="font-medium text-slate-500 dark:text-slate-400">Embedding Model</dt>
               <dd className="col-span-2">{metaDoc.embedding_model || "—"}</dd>
-              <dt className="font-medium text-slate-500">SHA-256</dt>
+              <dt className="font-medium text-slate-500 dark:text-slate-400">SHA-256</dt>
               <dd className="col-span-2 break-all text-xs font-mono">{metaDoc.file_hash}</dd>
             </dl>
-          </Card>
+          </div>
         </div>
       )}
 

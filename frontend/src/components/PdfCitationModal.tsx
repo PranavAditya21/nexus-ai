@@ -3,7 +3,6 @@ import { ChevronLeft, ChevronRight, FileText, X, ZoomIn, ZoomOut } from "lucide-
 import * as pdfjsLib from "pdfjs-dist";
 import { api } from "../services/apiClient";
 import { Button } from "./ui/Button";
-import { Card } from "./ui/Card";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   "pdfjs-dist/build/pdf.worker.min.mjs",
@@ -115,13 +114,13 @@ export function PdfCitationModal({
   }, [pdfDoc, pageNumber, scale, highlightText]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4">
-      <Card className="flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 px-4 py-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <FileText className="h-4 w-4 text-indigo-600 shrink-0" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-md p-4">
+      <div className="glass-surface-strong flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 dark:border-white/10 px-5 py-3.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <FileText className="h-4 w-4 text-cyan-500 shrink-0" />
             <h3 className="truncate text-sm font-semibold">{documentTitle}</h3>
-            <span className="rounded bg-indigo-50 dark:bg-indigo-950 px-2 py-0.5 text-xs font-medium text-indigo-700 dark:text-indigo-300">
+            <span className="rounded-full border border-cyan-500/35 bg-cyan-500/15 px-2.5 py-0.5 text-xs font-medium text-cyan-800 dark:text-cyan-200">
               Page {pageNumber} / {numPages}
             </span>
           </div>
@@ -160,7 +159,7 @@ export function PdfCitationModal({
             <button
               onClick={onClose}
               aria-label="Close PDF viewer"
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="rounded-xl p-1.5 text-slate-500 hover:bg-white/60 dark:hover:bg-white/10 cursor-pointer transition-colors"
             >
               <X className="h-5 w-5" />
             </button>
@@ -168,16 +167,16 @@ export function PdfCitationModal({
         </div>
 
         {highlightText && (
-          <div className="border-b border-amber-200 dark:border-amber-900/60 bg-amber-50/80 dark:bg-amber-950/40 px-4 py-2 text-xs text-amber-900 dark:text-amber-200">
+          <div className="border-b border-amber-400/30 bg-amber-500/10 backdrop-blur-sm px-5 py-2.5 text-xs text-amber-900 dark:text-amber-200">
             <span className="font-semibold">Cited passage: </span>"{highlightText}"
           </div>
         )}
 
-        <div className="flex-1 overflow-auto bg-slate-200/70 dark:bg-slate-950 p-6 flex justify-center">
-          {loading && <p className="text-sm text-slate-500">Loading PDF page...</p>}
-          {error && <p className="text-sm text-rose-600">{error}</p>}
+        <div className="flex-1 overflow-auto bg-slate-900/10 dark:bg-slate-950/60 p-6 flex justify-center">
+          {loading && <p className="text-sm text-slate-500 dark:text-slate-300">Loading PDF page...</p>}
+          {error && <p className="text-sm text-rose-500">{error}</p>}
           {!loading && !error && (
-            <div className="relative inline-block shadow-lg bg-white">
+            <div className="relative inline-block shadow-2xl rounded-lg overflow-hidden bg-white">
               <canvas ref={canvasRef} />
               {highlightBoxes.map((b, i) => (
                 <div
@@ -194,7 +193,7 @@ export function PdfCitationModal({
             </div>
           )}
         </div>
-      </Card>
+      </div>
     </div>
   );
 }
