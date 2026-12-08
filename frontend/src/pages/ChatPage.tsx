@@ -5,13 +5,18 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
+  Download,
   FileText,
+  GitBranch,
   PanelRightClose,
   PanelRightOpen,
   Plus,
   RotateCcw,
   Send,
+  Shield,
   SlidersHorizontal,
   Square,
   ThumbsDown,
@@ -52,6 +57,8 @@ export function ChatPage() {
 
   const [activeCitations, setActiveCitations] = useState<Citation[]>([]);
   const [viewerCitation, setViewerCitation] = useState<Citation | null>(null);
+  const [dockPdfViewer, setDockPdfViewer] = useState(false);
+  const [expandedTraces, setExpandedTraces] = useState<Record<string, boolean>>({});
 
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -201,6 +208,45 @@ export function ChatPage() {
     setFeedbackGiven((prev) => ({ ...prev, [msgId]: rating }));
   };
 
+  const handleExportMarkdown = () => {
+    if (messages.length === 0) return;
+    const lines: string[] = [
+      `# NEXUS AI Research Brief`,
+      `**Workspace:** ${activeWorkspace?.name || "Research Workspace"}`,
+      `**Research Mode:** ${researchMode}`,
+      `**Exported:** ${new Date().toISOString()}`,
+      "",
+      "---",
+      "",
+    ];
+    for (const m of messages) {
+      if (m.role === "user") {
+        lines.push(`## Question\n\n${m.content}\n`);
+      } else {
+        lines.push(`### Grounded Synthesis\n\n${m.content}\n`);
+        if (m.citations.length > 0) {
+          lines.push(`**Verified Citations:**`);
+          for (const c of m.citations) {
+            lines.push(
+              `- **[${c.citation_index}] ${c.original_filename} (Page ${c.page_number})** — "${c.quoted_text.replace(/\s+/g, " ").trim()}"`
+            );
+          }
+          lines.push("");
+        }
+        lines.push("---\n");
+      }
+    }
+    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `nexus-research-brief-${Date.now()}.md`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const completedDocs = (docsQuery.data?.items ?? []).filter((d) => d.status === "completed");
   const conversations = convsQuery.data?.items ?? [];
 
@@ -268,6 +314,17 @@ export function ChatPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            {messages.length > 0 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleExportMarkdown}
+                title="Download Q&A thread and verified citations as Markdown"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export .md
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="sm"
@@ -501,6 +558,84 @@ export function ChatPage() {
                       ))}
                     </div>
                   )}
+
+                  {msg.execution_metadata && Object.keys(msg.execution_metadata).length > 0 && (() => {
+                    const meta = msg.execution_metadata;
+                    const traceOpen = Boolean(expandedTraces[msg.id]);
+                    const denseCount = Number(meta.dense_count ?? 0);
+                    const sparseCount = Number(meta.sparse_count ?? 0);
+                    const rerankedCount = Number(meta.reranked_count ?? 0);
+                    const evidenceScore = meta.evidence_score !== undefined ? Number(meta.evidence_score).toFixed(2) : null;
+                    const retries = Number(meta.retry_count ?? 0);
+
+                    return (
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedTraces((prev) => ({ ...prev, [msg.id]: !prev[msg.id] }))
+                          }
+                          className="glass-pill inline-flex items-center gap-2 rounded-xl px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:border-cyan-400/50 cursor-pointer transition-all"
+                        >
+                          <GitBranch className="h-3 w-3 text-cyan-500" />
+                          <span>AI Pipeline Trace</span>
+                          <span className="text-slate-400">·</span>
+                          <span className="font-mono">{denseCount}D+{sparseCount}S → {rerankedCount}R</span>
+                          {evidenceScore && (
+                            <>
+                              <span className="text-slate-400">·</span>
+                              <span className="font-mono text-emerald-600 dark:text-emerald-300">
+                                Score {evidenceScore}
+                              </span>
+                            </>
+                          )}
+                          {traceOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                        </button>
+
+                        {traceOpen && (
+                          <div className="mt-2 rounded-xl border border-slate-200/70 dark:border-white/10 bg-white/40 dark:bg-slate-950/50 p-3 text-xs space-y-2">
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <div>
+                                <span className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                  Query Analysis & Rewrite
+                                </span>
+                                <p className="font-medium mt-0.5">
+                                  Intent: {String(meta.query_intent ?? "factual")}
+                                  {meta.rewritten_question ? ` · "${String(meta.rewritten_question)}"` : ""}
+                                </p>
+                              </div>
+                              <div>
+                                <span className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                  Hybrid RRF & Reranking
+                                </span>
+                                <p className="font-mono mt-0.5">
+                                  Dense {denseCount} + BM25 {sparseCount} → Reranked {rerankedCount} (
+                                  {Number(meta.retrieval_latency_ms ?? 0)}ms + {Number(meta.rerank_latency_ms ?? 0)}ms)
+                                </p>
+                              </div>
+                              <div>
+                                <span className="text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                  Grounding & Model
+                                </span>
+                                <p className="mt-0.5">
+                                  Status: <span className="font-semibold">{String(meta.evidence_status ?? "verified")}</span> · Retries: {retries}
+                                  {meta.llm_model ? ` · ${String(meta.llm_model)}` : ""}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <Shield className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                                <span>
+                                  {meta.prompt_injection_detected
+                                    ? "Prompt-injection attempt sanitized inside evidence XML"
+                                    : "Untrusted PDF isolation active"}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>
@@ -564,50 +699,78 @@ export function ChatPage() {
         </form>
       </section>
 
-      {/* Right Source Panel */}
-      {showSources && (
-        <aside className="hidden xl:flex w-80 shrink-0 flex-col glass-surface rounded-2xl p-4 overflow-y-auto">
-          <h3 className="text-sm font-semibold mb-3">Evidence & Page Citations</h3>
-          {activeCitations.length === 0 ? (
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Verified source passages will appear here when you ask a research question.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {activeCitations.map((cit) => (
-                <button
-                  key={`${cit.chunk_id}-${cit.citation_index}`}
-                  onClick={() => setViewerCitation(cit)}
-                  className="glass-pill w-full rounded-2xl p-3.5 text-left hover:border-cyan-400/60 transition-all space-y-1.5 cursor-pointer"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-cyan-700 dark:text-cyan-300">
-                      [{cit.citation_index}] Page {cit.page_number}
-                    </span>
-                    <Badge tone={cit.verified ? "completed" : "neutral"}>
-                      {cit.verified ? "Verified" : "Unverified"}
-                    </Badge>
-                  </div>
-                  <p className="truncate text-xs font-medium">{cit.original_filename}</p>
-                  <p className="line-clamp-4 text-xs text-slate-600 dark:text-slate-300">
-                    "{cit.quoted_text}"
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Relevance score: {cit.relevance_score.toFixed(3)} · Click to inspect PDF
-                  </p>
-                </button>
-              ))}
-            </div>
-          )}
+      {/* Right Split Pane: Docked PDF Viewer OR Citations Inspector */}
+      {viewerCitation && dockPdfViewer ? (
+        <aside className="hidden xl:flex w-[32rem] shrink-0 flex-col">
+          <PdfCitationModal
+            documentId={viewerCitation.document_id}
+            documentTitle={viewerCitation.document_title || viewerCitation.original_filename}
+            initialPage={viewerCitation.page_number}
+            highlightText={viewerCitation.quoted_text}
+            docked
+            onToggleDock={() => setDockPdfViewer(false)}
+            onClose={() => {
+              setViewerCitation(null);
+              setDockPdfViewer(false);
+            }}
+          />
         </aside>
+      ) : (
+        showSources && (
+          <aside className="hidden xl:flex w-80 shrink-0 flex-col glass-surface rounded-2xl p-4 overflow-y-auto">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-semibold">Evidence & Page Citations</h3>
+              {viewerCitation && (
+                <button
+                  onClick={() => setDockPdfViewer(true)}
+                  className="text-[11px] font-semibold text-cyan-600 dark:text-cyan-300 hover:underline cursor-pointer"
+                >
+                  Dock PDF
+                </button>
+              )}
+            </div>
+            {activeCitations.length === 0 ? (
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Verified source passages will appear here when you ask a research question.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {activeCitations.map((cit) => (
+                  <button
+                    key={`${cit.chunk_id}-${cit.citation_index}`}
+                    onClick={() => setViewerCitation(cit)}
+                    className="glass-pill w-full rounded-2xl p-3.5 text-left hover:border-cyan-400/60 transition-all space-y-1.5 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-cyan-700 dark:text-cyan-300">
+                        [{cit.citation_index}] Page {cit.page_number}
+                      </span>
+                      <Badge tone={cit.verified ? "completed" : "neutral"}>
+                        {cit.verified ? "Verified" : "Unverified"}
+                      </Badge>
+                    </div>
+                    <p className="truncate text-xs font-medium">{cit.original_filename}</p>
+                    <p className="line-clamp-4 text-xs text-slate-600 dark:text-slate-300">
+                      "{cit.quoted_text}"
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Relevance score: {cit.relevance_score.toFixed(3)} · Click to inspect PDF
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </aside>
+        )
       )}
 
-      {viewerCitation && (
+      {viewerCitation && !dockPdfViewer && (
         <PdfCitationModal
           documentId={viewerCitation.document_id}
           documentTitle={viewerCitation.document_title || viewerCitation.original_filename}
           initialPage={viewerCitation.page_number}
           highlightText={viewerCitation.quoted_text}
+          onToggleDock={() => setDockPdfViewer(true)}
           onClose={() => setViewerCitation(null)}
         />
       )}

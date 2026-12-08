@@ -25,9 +25,15 @@ from app.database.connection import get_db
 from app.database.models import User
 from app.database.repositories.user_repo import UserRepository
 from app.dependencies import get_current_user
+from app.services.demo_service import DemoSeedService
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 logger = get_logger(__name__)
+
+
+def get_demo_service(db: Session = Depends(get_db)) -> DemoSeedService:
+    """Dependency factory so tests can override embedder/vector_store cleanly."""
+    return DemoSeedService(db=db)
 
 
 def _issue_tokens(user: User) -> TokenResponse:
@@ -92,6 +98,21 @@ def refresh_token(payload: RefreshRequest, db: Session = Depends(get_db)) -> Tok
     if user is None or not user.is_active:
         raise AuthenticationError("User account is invalid or inactive")
     return _issue_tokens(user)
+
+
+@router.post("/demo", response_model=AuthResponse)
+def demo_login(service: DemoSeedService = Depends(get_demo_service)) -> AuthResponse:
+    """1-Click Recruiter Demo login: provisions/reuses sandboxed demo account & sample PDFs."""
+    user = service.get_or_seed_demo_user()
+    tokens = _issue_tokens(user)
+    logger.info("Demo login issued", extra={"extra_data": {"user_id": user.id}})
+    return AuthResponse(
+        user=UserResponse.model_validate(user),
+        access_token=tokens.access_token,
+        refresh_token=tokens.refresh_token,
+        token_type=tokens.token_type,
+        expires_in=tokens.expires_in,
+    )
 
 
 @router.get("/me", response_model=UserResponse)

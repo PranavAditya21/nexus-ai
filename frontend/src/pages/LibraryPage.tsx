@@ -83,7 +83,24 @@ export function LibraryPage() {
   });
 
   const uploadMutation = useMutation({
-    mutationFn: (files: File[]) => api.uploadDocuments(activeWorkspaceId!, files),
+    mutationFn: async (files: File[]) => {
+      const pdfFiles = files.filter((f) => f.name.toLowerCase().endsWith(".pdf"));
+      const importFiles = files.filter((f) =>
+        [".txt", ".md", ".markdown", ".docx"].some((ext) => f.name.toLowerCase().endsWith(ext))
+      );
+      const unknownFiles = files.filter((f) => !pdfFiles.includes(f) && !importFiles.includes(f));
+      if (unknownFiles.length > 0 && pdfFiles.length === 0 && importFiles.length === 0) {
+        return api.uploadDocuments(activeWorkspaceId!, unknownFiles);
+      }
+      const results: DocumentItem[] = [];
+      if (pdfFiles.length > 0) {
+        results.push(...(await api.uploadDocuments(activeWorkspaceId!, pdfFiles)));
+      }
+      if (importFiles.length > 0) {
+        results.push(...(await api.importDocuments(activeWorkspaceId!, importFiles)));
+      }
+      return results;
+    },
     onSuccess: () => {
       setUploadError(null);
       void queryClient.invalidateQueries({ queryKey: ["documents", activeWorkspaceId] });
@@ -255,20 +272,20 @@ export function LibraryPage() {
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-400/20 to-indigo-500/20 border border-white/25 mb-3">
                 <UploadCloud className="h-6 w-6 text-cyan-500" />
               </div>
-              <p className="text-sm font-medium">Drag and drop PDF files here</p>
+              <p className="text-sm font-medium">Drag and drop PDF, Markdown, TXT, or DOCX files here</p>
               <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
-                Supports research papers, technical manuals, and reports (.pdf)
+                Supports research papers, Word docs, Markdown notes, and manuals (.pdf, .docx, .md, .txt)
               </p>
               <label className="mt-4">
                 <input
                   type="file"
-                  accept=".pdf,application/pdf"
+                  accept=".pdf,.docx,.md,.markdown,.txt,application/pdf"
                   multiple
                   className="hidden"
                   onChange={(e) => handleFiles(e.target.files)}
                 />
                 <span className="inline-flex cursor-pointer items-center rounded-xl bg-gradient-to-r from-cyan-500 via-indigo-500 to-violet-500 px-4 py-2 text-xs font-medium text-white shadow-[0_6px_18px_-4px_rgba(99,102,241,0.5)] hover:brightness-110 transition-all">
-                  {uploadMutation.isPending ? "Uploading..." : "Browse PDFs"}
+                  {uploadMutation.isPending ? "Uploading..." : "Browse Documents"}
                 </span>
               </label>
             </div>

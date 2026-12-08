@@ -108,7 +108,26 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
 
+  demoLogin: () =>
+    request<AuthResponse>("/auth/demo", {
+      method: "POST",
+    }),
+
   me: () => request<User>("/auth/me"),
+
+  checkBackendHealth: async (timeoutMs = 65000): Promise<boolean> => {
+    const healthUrl = API_BASE.replace(/\/api\/v1\/?$/, "") + "/health";
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(healthUrl, { signal: controller.signal });
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  },
 
   listWorkspaces: () => request<{ items: Workspace[]; total: number }>("/workspaces"),
   createWorkspace: (name: string, description: string) =>
@@ -130,6 +149,14 @@ export const api = {
     const form = new FormData();
     files.forEach((f) => form.append("files", f));
     return request<DocumentItem[]>(`/workspaces/${workspaceId}/documents`, {
+      method: "POST",
+      body: form,
+    });
+  },
+  importDocuments: (workspaceId: string, files: File[]) => {
+    const form = new FormData();
+    files.forEach((f) => form.append("files", f));
+    return request<DocumentItem[]>(`/workspaces/${workspaceId}/documents/import`, {
       method: "POST",
       body: form,
     });
@@ -243,4 +270,9 @@ export const api = {
   getOverviewAnalytics: () => request<OverviewAnalytics>("/analytics/overview"),
   getRetrievalAnalytics: () => request<RetrievalAnalytics>("/analytics/retrieval"),
   getEvaluationRuns: () => request<{ runs: EvaluationRunItem[] }>("/analytics/evaluation"),
+  runEvaluationBenchmark: (workspaceId?: string) =>
+    request<{ runs: EvaluationRunItem[] }>("/analytics/evaluate", {
+      method: "POST",
+      body: JSON.stringify({ workspace_id: workspaceId || null }),
+    }),
 };

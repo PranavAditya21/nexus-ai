@@ -1,9 +1,34 @@
-import { useQuery } from "@tanstack/react-query";
-import { Activity, Clock, Database, ShieldCheck } from "lucide-react";
-import { api } from "../services/apiClient";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Activity, BarChart2, Clock, Database, Play, ShieldCheck } from "lucide-react";
+import { useWorkspace } from "../context/WorkspaceContext";
+import { api, ApiError } from "../services/apiClient";
+import type { EvaluationRunItem } from "../types/api";
+import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 
+const ABLATION_ORDER = [
+  { key: "retrieval:dense_only", label: "Dense Only (Vector)", color: "from-sky-400 to-blue-500" },
+  { key: "retrieval:sparse_only", label: "Sparse Only (BM25)", color: "from-amber-400 to-orange-500" },
+  { key: "retrieval:hybrid_rrf", label: "Hybrid RRF (k=60)", color: "from-indigo-400 to-violet-500" },
+  { key: "retrieval:hybrid_rrf_rerank", label: "Hybrid RRF + Rerank", color: "from-cyan-400 to-emerald-400" },
+];
+
+function latestByConfig(runs: EvaluationRunItem[]): Record<string, EvaluationRunItem> {
+  const map: Record<string, EvaluationRunItem> = {};
+  for (const r of runs) {
+    if (!map[r.config_name]) {
+      map[r.config_name] = r;
+    }
+  }
+  return map;
+}
+
 export function AnalyticsPage() {
+  const queryClient = useQueryClient();
+  const { activeWorkspaceId } = useWorkspace();
+  const [evalError, setEvalError] = useState<string | null>(null);
+
   const overviewQuery = useQuery({
     queryKey: ["analytics-overview"],
     queryFn: api.getOverviewAnalytics,
@@ -17,9 +42,23 @@ export function AnalyticsPage() {
     queryFn: api.getEvaluationRuns,
   });
 
+  const runBenchmarkMutation = useMutation({
+    mutationFn: () => api.runEvaluationBenchmark(activeWorkspaceId || undefined),
+    onSuccess: () => {
+      setEvalError(null);
+      void queryClient.invalidateQueries({ queryKey: ["analytics-evaluation"] });
+      void queryClient.invalidateQueries({ queryKey: ["analytics-retrieval"] });
+    },
+    onError: (err) => {
+      setEvalError(err instanceof ApiError ? err.message : "Failed to run retrieval benchmark");
+    },
+  });
+
   const o = overviewQuery.data;
   const r = retrievalQuery.data;
   const evalRuns = evalQuery.data?.runs ?? [];
+  const latestMap = latestByConfig(evalRuns);
+  const chartItems = ABLATION_ORDER.filter((item) => Boolean(latestMap[item.key]));
 
   const cards = [
     { label: "Total Indexed Chunks", value: o?.total_chunks ?? 0, icon: Database },
@@ -62,12 +101,28 @@ export function AnalyticsPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
-      <Card className="p-6">
-        <h1 className="text-2xl font-bold tracking-tight">System & Retrieval Analytics</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-          Live measurements computed directly from PostgreSQL/SQLite retrieval logs, citations, and evaluation runs.
-        </p>
+      <Card className="p-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">System & Retrieval Analytics</h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+            Live measurements computed directly from PostgreSQL/SQLite retrieval logs, citations, and evaluation runs.
+          </p>
+        </div>
+
+        <Button
+          onClick={() => runBenchmarkMutation.mutate()}
+          disabled={runBenchmarkMutation.isPending}
+        >
+          <Play className="h-4 w-4" />
+          {runBenchmarkMutation.isPending ? "Running 4-Way Benchmark..." : "Run 4-Way Benchmark"}
+        </Button>
       </Card>
+
+      {evalError && (
+        <Card className="p-4 border-rose-400/40 bg-rose-500/15 text-sm text-rose-700 dark:text-rose-200">
+          {evalError}
+        </Card>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map(({ label, value, icon: Icon }) => (
@@ -84,6 +139,70 @@ export function AnalyticsPage() {
           </Card>
         ))}
       </div>
+
+      {chartItems.length > 0 && (
+        <Card className="p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-semibold">
+              <BarChart2 className="h-4 w-4 text-cyan-500" />
+              4-Way Retrieval Ablation Comparison (Recall@5 & MRR)
+            </h2>
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              Dataset size: {latestMap[chartItems[0].key]?.dataset_size ?? 0} queries
+            </span>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {chartItems.map(({ key, label, color }) => {
+              const metrics = latestMap[key]?.metrics ?? {};
+              const recall = Number(metrics.recall_at_k ?? 0);
+              const mrr = Number(metrics.mrr ?? 0);
+              const ndcg = Number(metrics.ndcg_at_k ?? 0);
+              const latency = Number(metrics.avg_retrieval_latency_ms ?? 0) + Number(metrics.avg_rerank_latency_ms ?? 0);
+
+              return (
+                <div
+                  key={key}
+                  className="glass-pill rounded-2xl p-4 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold">{label}</span>
+                    <span className="font-mono text-xs text-slate-500 dark:text-slate-300">
+                      {latency.toFixed(1)} ms
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-slate-600 dark:text-slate-300">Recall@K</span>
+                      <span className="font-mono font-semibold">{(recall * 100).toFixed(1)}%</span>
+                    </div>
+                    <div className="h-2 rounded-full bg-slate-200/70 dark:bg-white/10 overflow-hidden">
+                      <div
+                        style={{ width: `${Math.min(100, Math.max(4, recall * 100))}%` }}
+                        className={`h-full rounded-full bg-gradient-to-r ${color}`}
+                      />
+                    </div>
+
+                    <div className="flex justify-between pt-1">
+                      <span className="text-slate-600 dark:text-slate-300">MRR / NDCG</span>
+                      <span className="font-mono font-semibold">
+                        {mrr.toFixed(3)} / {ndcg.toFixed(3)}
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-slate-200/70 dark:bg-white/10 overflow-hidden">
+                      <div
+                        style={{ width: `${Math.min(100, Math.max(4, mrr * 100))}%` }}
+                        className={`h-full rounded-full bg-gradient-to-r ${color} opacity-80`}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
       <Card className="overflow-hidden">
         <div className="border-b border-slate-200/70 dark:border-white/10 px-5 py-3.5">
@@ -130,7 +249,7 @@ export function AnalyticsPage() {
                 <tr>
                   <th className="px-4 py-2.5">Configuration</th>
                   <th className="px-4 py-2.5">Dataset Size</th>
-                  <th className="px-4 py-2.5">Metrics</th>
+                  <th className="px-4 py-2.5">Recall / MRR / NDCG</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/60 dark:divide-white/10">
@@ -138,7 +257,11 @@ export function AnalyticsPage() {
                   <tr key={run.id} className="hover:bg-white/45 dark:hover:bg-white/5 transition-colors">
                     <td className="px-4 py-2.5 font-medium">{run.config_name}</td>
                     <td className="px-4 py-2.5 tabular-nums">{run.dataset_size}</td>
-                    <td className="px-4 py-2.5 font-mono text-xs">{JSON.stringify(run.metrics)}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs">
+                      Recall: {Number(run.metrics.recall_at_k ?? 0).toFixed(3)} · MRR:{" "}
+                      {Number(run.metrics.mrr ?? 0).toFixed(3)} · NDCG:{" "}
+                      {Number(run.metrics.ndcg_at_k ?? 0).toFixed(3)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -146,7 +269,7 @@ export function AnalyticsPage() {
           </div>
         ) : (
           <p className="p-5 text-sm text-slate-500 dark:text-slate-400">
-            No evaluation benchmark runs stored yet. Run the Phase 7 evaluation suite to record real metrics.
+            No evaluation benchmark runs stored yet. Click "Run 4-Way Benchmark" above to evaluate your workspace retrieval pipeline.
           </p>
         )}
       </Card>

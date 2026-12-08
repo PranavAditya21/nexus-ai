@@ -295,4 +295,147 @@ describe("NEXUS AI Frontend", () => {
     expect(await screen.findByText("95.0%")).toBeInTheDocument();
     expect(await screen.findByText("18.4 ms")).toBeInTheDocument();
   });
+
+  it("supports 1-click Demo login, AI Pipeline Trace drawer, and interactive Benchmark charts", async () => {
+    vi.spyOn(api, "demoLogin").mockResolvedValueOnce({
+      user: {
+        id: "demo-u",
+        email: "demo@nexus-ai.app",
+        full_name: "Recruiter Demo",
+        is_active: true,
+        created_at: new Date().toISOString(),
+      },
+      access_token: "demo-jwt",
+      refresh_token: "demo-refresh",
+      token_type: "bearer",
+      expires_in: 1800,
+    });
+    vi.spyOn(api, "me").mockResolvedValue({
+      id: "demo-u",
+      email: "demo@nexus-ai.app",
+      full_name: "Recruiter Demo",
+      is_active: true,
+      created_at: new Date().toISOString(),
+    });
+    vi.spyOn(api, "listWorkspaces").mockResolvedValue({
+      items: [
+        {
+          id: "ws-demo",
+          name: "NEXUS AI Live Demo",
+          description: "",
+          owner_id: "demo-u",
+          document_count: 3,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      ],
+      total: 1,
+    });
+    vi.spyOn(api, "listConversations").mockResolvedValue({
+      items: [
+        {
+          id: "c-demo",
+          workspace_id: "ws-demo",
+          user_id: "demo-u",
+          title: "Architecture Trace",
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      ],
+      total: 1,
+    });
+    vi.spyOn(api, "listDocuments").mockResolvedValue({ items: [], total: 0 });
+    vi.spyOn(api, "getSuggestions").mockResolvedValue({ workspace_id: "ws-demo", questions: [] });
+    vi.spyOn(api, "getConversationMessages").mockResolvedValue([
+      {
+        id: "m-user",
+        conversation_id: "c-demo",
+        role: "user",
+        content: "Explain RRF fusion",
+        confidence: null,
+        is_unsupported: false,
+        unsupported_reason: null,
+        latency_ms: null,
+        execution_metadata: null,
+        citations: [],
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: "m-asst",
+        conversation_id: "c-demo",
+        role: "assistant",
+        content: "RRF merges dense and BM25 lists [1].",
+        confidence: 0.92,
+        is_unsupported: false,
+        unsupported_reason: null,
+        latency_ms: 210,
+        execution_metadata: {
+          query_intent: "factual",
+          rewritten_question: "Reciprocal Rank Fusion dense BM25",
+          dense_count: 12,
+          sparse_count: 8,
+          reranked_count: 6,
+          retrieval_latency_ms: 15,
+          rerank_latency_ms: 22,
+          evidence_score: 0.92,
+          evidence_status: "sufficient",
+          retry_count: 0,
+          llm_model: "gemini-3.5-flash-lite",
+        },
+        citations: [],
+        created_at: new Date().toISOString(),
+      },
+    ]);
+
+    renderApp(["/login"]);
+    fireEvent.click(await screen.findByRole("button", { name: /Try Live Demo/i }));
+
+    expect(await screen.findByText(/Enterprise Agentic Research/i)).toBeInTheDocument();
+    fireEvent.click(await screen.findByText("Architecture Trace"));
+
+    const traceBtn = await screen.findByRole("button", { name: /AI Pipeline Trace/i });
+    fireEvent.click(traceBtn);
+    expect(await screen.findByText(/Reciprocal Rank Fusion dense BM25/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Export .md/i })).toBeInTheDocument();
+
+    vi.spyOn(api, "getOverviewAnalytics").mockResolvedValue({
+      total_workspaces: 1,
+      total_documents: 3,
+      indexed_documents: 3,
+      failed_documents: 0,
+      total_chunks: 24,
+      total_conversations: 1,
+      total_messages: 2,
+      avg_response_latency_ms: 210,
+      citation_coverage: 1,
+      unsupported_question_rate: 0,
+      recent_documents: [],
+      recent_conversations: [],
+    });
+    vi.spyOn(api, "getRetrievalAnalytics").mockResolvedValue({
+      total_queries: 1,
+      avg_retrieval_latency_ms: 15,
+      avg_rerank_latency_ms: 22,
+      retrieval_success_rate: 1,
+      recent_queries: [],
+    });
+    vi.spyOn(api, "getEvaluationRuns").mockResolvedValue({ runs: [] });
+    vi.spyOn(api, "runEvaluationBenchmark").mockResolvedValueOnce({
+      runs: [
+        {
+          id: "run-1",
+          workspace_id: "ws-demo",
+          config_name: "retrieval:hybrid_rrf_rerank",
+          config_details: {},
+          metrics: { recall_at_k: 0.95, mrr: 0.88, ndcg_at_k: 0.91, avg_retrieval_latency_ms: 12, avg_rerank_latency_ms: 18 },
+          dataset_size: 4,
+          created_at: new Date().toISOString(),
+        },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole("link", { name: /Analytics/i }));
+    const runBtn = await screen.findByRole("button", { name: /Run 4-Way Benchmark/i });
+    expect(runBtn).toBeInTheDocument();
+  });
 });

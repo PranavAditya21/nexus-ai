@@ -13,6 +13,7 @@ from app.database.connection import SessionLocal
 from app.database.models import Document, User
 from app.database.repositories.document_repo import DocumentRepository
 from app.dependencies import require_workspace_access
+from app.ingestion.doc_converter import convert_document_to_pdf
 from app.ingestion.embeddings import EmbeddingProvider
 from app.ingestion.pdf_loader import save_validated_pdf
 from app.ingestion.pipeline import IngestionPipeline
@@ -78,6 +79,67 @@ class DocumentService:
         require_workspace_access(doc.workspace_id, user, self.db, min_role=min_role)
         return doc
 
+    def _persist_and_dispatch_pdf(
+        self,
+        workspace_id: str,
+        user: User,
+        file_bytes: bytes,
+        original_filename: str,
+        content_type: Optional[str],
+        background_tasks: BackgroundTasks,
+        process_sync: bool,
+    ) -> DocumentResponse:
+        validated = save_validated_pdf(
+            file_bytes=file_bytes,
+            original_filename=original_filename,
+            content_type=content_type,
+            workspace_id=workspace_id,
+            upload_dir=self.settings.upload_dir,
+            max_upload_size_mb=self.settings.max_upload_size_mb,
+        )
+
+        existing = self.repo.get_by_hash_in_workspace(workspace_id, validated.file_hash)
+        if existing is not None:
+            validated.stored_path.unlink(missing_ok=True)
+            raise ConflictError(
+                f"Duplicate document '{validated.original_filename}' already exists in this workspace"
+            )
+
+        doc = self.repo.create(
+            document_id=validated.document_id,
+            workspace_id=workspace_id,
+            uploaded_by=user.id,
+            filename=validated.stored_filename,
+            original_filename=validated.original_filename,
+            file_hash=validated.file_hash,
+            file_size=validated.file_size,
+            mime_type=validated.mime_type,
+            embedding_model=self.settings.embedding_model,
+        )
+        doc.page_count = validated.page_count
+        self.db.add(doc)
+        self.db.commit()
+        self.db.refresh(doc)
+
+        job = self.repo.create_job(doc.id)
+
+        if process_sync:
+            pipeline = IngestionPipeline(
+                db=self.db, embedder=self.embedder, vector_store=self.vector_store
+            )
+            pipeline.process_document(document_id=doc.id, job_id=job.id)
+            self.db.refresh(doc)
+        else:
+            background_tasks.add_task(
+                run_ingestion_task,
+                doc.id,
+                job.id,
+                self.embedder,
+                self.vector_store,
+            )
+
+        return self._to_response(doc)
+
     async def upload_documents(
         self,
         workspace_id: str,
@@ -91,57 +153,50 @@ class DocumentService:
 
         for upload in files:
             file_bytes = await upload.read()
-            validated = save_validated_pdf(
-                file_bytes=file_bytes,
-                original_filename=upload.filename or "document.pdf",
-                content_type=upload.content_type,
-                workspace_id=workspace_id,
-                upload_dir=self.settings.upload_dir,
+            responses.append(
+                self._persist_and_dispatch_pdf(
+                    workspace_id=workspace_id,
+                    user=user,
+                    file_bytes=file_bytes,
+                    original_filename=upload.filename or "document.pdf",
+                    content_type=upload.content_type,
+                    background_tasks=background_tasks,
+                    process_sync=process_sync,
+                )
+            )
+
+        return responses
+
+    async def import_documents(
+        self,
+        workspace_id: str,
+        user: User,
+        files: List[UploadFile],
+        background_tasks: BackgroundTasks,
+        process_sync: bool = False,
+    ) -> List[DocumentResponse]:
+        """Convert .txt, .md, or .docx files to paginated PDFs and run standard ingestion."""
+        require_workspace_access(workspace_id, user, self.db, min_role="editor")
+        responses: List[DocumentResponse] = []
+
+        for upload in files:
+            raw_bytes = await upload.read()
+            pdf_name, pdf_bytes = convert_document_to_pdf(
+                file_bytes=raw_bytes,
+                original_filename=upload.filename or "notes.txt",
                 max_upload_size_mb=self.settings.max_upload_size_mb,
             )
-
-            existing = self.repo.get_by_hash_in_workspace(workspace_id, validated.file_hash)
-            if existing is not None:
-                # Remove newly written duplicate file before rejecting
-                validated.stored_path.unlink(missing_ok=True)
-                raise ConflictError(
-                    f"Duplicate document '{validated.original_filename}' already exists in this workspace"
+            responses.append(
+                self._persist_and_dispatch_pdf(
+                    workspace_id=workspace_id,
+                    user=user,
+                    file_bytes=pdf_bytes,
+                    original_filename=pdf_name,
+                    content_type="application/pdf",
+                    background_tasks=background_tasks,
+                    process_sync=process_sync,
                 )
-
-            doc = self.repo.create(
-                document_id=validated.document_id,
-                workspace_id=workspace_id,
-                uploaded_by=user.id,
-                filename=validated.stored_filename,
-                original_filename=validated.original_filename,
-                file_hash=validated.file_hash,
-                file_size=validated.file_size,
-                mime_type=validated.mime_type,
-                embedding_model=self.settings.embedding_model,
             )
-            doc.page_count = validated.page_count
-            self.db.add(doc)
-            self.db.commit()
-            self.db.refresh(doc)
-
-            job = self.repo.create_job(doc.id)
-
-            if process_sync:
-                pipeline = IngestionPipeline(
-                    db=self.db, embedder=self.embedder, vector_store=self.vector_store
-                )
-                pipeline.process_document(document_id=doc.id, job_id=job.id)
-                self.db.refresh(doc)
-            else:
-                background_tasks.add_task(
-                    run_ingestion_task,
-                    doc.id,
-                    job.id,
-                    self.embedder,
-                    self.vector_store,
-                )
-
-            responses.append(self._to_response(doc))
 
         return responses
 

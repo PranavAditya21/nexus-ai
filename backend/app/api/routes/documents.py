@@ -50,6 +50,31 @@ async def upload_documents(
     )
 
 
+@router.post(
+    "/workspaces/{workspace_id}/documents/import",
+    response_model=List[DocumentResponse],
+    status_code=status.HTTP_201_CREATED,
+)
+async def import_multi_format_documents(
+    workspace_id: str,
+    background_tasks: BackgroundTasks,
+    files: List[UploadFile] = File(...),
+    sync: bool = Query(default=False, description="Process synchronously (useful for tests/CLI)"),
+    current_user: User = Depends(get_current_user),
+    service: DocumentService = Depends(get_document_service),
+) -> List[DocumentResponse]:
+    """Import .txt, .md, or .docx files by converting them to paginated PDFs and indexing."""
+    if not files:
+        raise ValidationError("At least one file must be provided")
+    return await service.import_documents(
+        workspace_id=workspace_id,
+        user=current_user,
+        files=files,
+        background_tasks=background_tasks,
+        process_sync=sync,
+    )
+
+
 @router.get("/workspaces/{workspace_id}/documents", response_model=DocumentListResponse)
 def list_workspace_documents(
     workspace_id: str,

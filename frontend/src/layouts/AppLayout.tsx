@@ -16,6 +16,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { useWorkspace } from "../context/WorkspaceContext";
+import { BackendWarmupBanner } from "../components/BackendWarmupBanner";
 
 const NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -181,6 +182,9 @@ export function AppLayout() {
         </header>
 
         <main className="flex-1 overflow-y-auto">
+          <div className="px-4 pt-2 empty:hidden">
+            <BackendWarmupBanner compact />
+          </div>
           <Outlet />
         </main>
       </div>

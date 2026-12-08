@@ -10,6 +10,8 @@ pinned: false
 
 # NEXUS AI — Enterprise AI Research & Knowledge Intelligence Platform
 
+[![NEXUS AI CI](https://github.com/PranavAditya21/nexus-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/PranavAditya21/nexus-ai/actions/workflows/ci.yml)
+
 **NEXUS AI** is a multi-tenant, workspace-isolated **Agentic RAG** platform built for evidence-grounded research across PDF documents, research papers, and technical reports.
 
 Instead of a naive vector-search PDF wrapper, NEXUS AI integrates a structure-preserving ingestion pipeline, hybrid retrieval (Qdrant dense vectors + BM25 sparse search + Reciprocal Rank Fusion), cross-encoder reranking, a stateful LangGraph reasoning engine, deterministic page-level citation verification, quantitative retrieval & faithfulness evaluation, Argon2id/JWT authentication, and a React + TypeScript + PDF.js frontend.

@@ -1,19 +1,21 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { BrainCircuit, Moon, ShieldCheck, Sparkles, Sun } from "lucide-react";
+import { BrainCircuit, Moon, PlayCircle, ShieldCheck, Sparkles, Sun } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { ApiError } from "../services/apiClient";
+import { BackendWarmupBanner } from "../components/BackendWarmupBanner";
 import { Button } from "../components/ui/Button";
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, demoLogin } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,8 +31,22 @@ export function LoginPage() {
     }
   };
 
+  const handleDemo = async () => {
+    setError(null);
+    setDemoLoading(true);
+    try {
+      await demoLogin();
+      navigate("/chat");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Unable to start demo session");
+    } finally {
+      setDemoLoading(false);
+    }
+  };
+
   return (
-    <div className="nexus-aurora-canvas relative flex min-h-screen items-center justify-center px-4 py-10">
+    <div className="nexus-aurora-canvas relative flex min-h-screen flex-col items-center justify-center gap-4 px-4 py-10">
+      <BackendWarmupBanner />
       <button
         type="button"
         onClick={toggleTheme}
@@ -96,10 +112,26 @@ export function LoginPage() {
             />
           </div>
 
-          <Button type="submit" className="w-full py-2.5" disabled={submitting}>
+          <Button type="submit" className="w-full py-2.5" disabled={submitting || demoLoading}>
             {submitting ? "Signing in..." : "Sign In"}
           </Button>
         </form>
+
+        <div className="space-y-2 pt-1 border-t border-slate-200/70 dark:border-white/10">
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full py-2.5 border-cyan-500/40 text-cyan-800 dark:text-cyan-200"
+            disabled={submitting || demoLoading}
+            onClick={() => void handleDemo()}
+          >
+            <PlayCircle className="h-4 w-4 text-cyan-500" />
+            {demoLoading ? "Preparing Live Demo Workspace..." : "Try Live Demo (No Sign-Up)"}
+          </Button>
+          <p className="text-center text-[11px] text-slate-500 dark:text-slate-400">
+            Opens pre-indexed research PDFs, citation highlights & evaluation benchmarks
+          </p>
+        </div>
 
         <p className="text-center text-sm text-slate-600 dark:text-slate-300">
           Need an account?{" "}

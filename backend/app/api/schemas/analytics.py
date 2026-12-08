@@ -66,3 +66,9 @@ class EvaluationRunItem(BaseModel):
 
 class EvaluationAnalyticsResponse(BaseModel):
     runs: List[EvaluationRunItem]
+
+
+class EvaluateBenchmarkRequest(BaseModel):
+    workspace_id: Optional[str] = None
+    top_k: int = 15
+    eval_k: int = 5
